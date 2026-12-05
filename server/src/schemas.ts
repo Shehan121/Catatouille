@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { equipmentOptions } from './catalog.js'
 
 function isValidUseByDate(value: string): boolean {
   const date = new Date(`${value}T00:00:00.000Z`)
@@ -25,6 +26,13 @@ export const updatePantryItemSchema = z
   .partial()
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'At least one field is required')
+
+export const updateEquipmentSchema = z.object({
+  equipment: z
+    .array(z.enum(equipmentOptions))
+    .max(equipmentOptions.length)
+    .refine((names) => new Set(names).size === names.length, 'Equipment names must be unique'),
+}).strict()
 
 export type CreatePantryItem = z.infer<typeof createPantryItemSchema>
 export type UpdatePantryItem = z.infer<typeof updatePantryItemSchema>

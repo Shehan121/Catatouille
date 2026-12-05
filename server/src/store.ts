@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import { equipmentOptions, isEquipmentName, type EquipmentName } from './catalog.js'
 import type { CreatePantryItem, UpdatePantryItem } from './schemas.js'
 
 export type PantryItem = {
@@ -10,6 +11,11 @@ export type PantryItem = {
   useBy: string | null
   createdAt: string
   updatedAt: string
+}
+
+export type KitchenEquipment = {
+  name: EquipmentName
+  enabled: boolean
 }
 
 function readText(row: Record<string, unknown>, field: string): string {
@@ -61,6 +67,17 @@ export class PantryStore {
         CHECK (use_by IS NULL OR length(use_by) = 10)
       )
     `)
+    this.database.exec(`
+      CREATE TABLE IF NOT EXISTS kitchen_equipment (
+        name TEXT PRIMARY KEY NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1))
+      )
+    `)
+
+    const insertEquipment = this.database.prepare(
+      'INSERT OR IGNORE INTO kitchen_equipment (name, enabled) VALUES (?, 0)',
+    )
+    for (const name of equipmentOptions) insertEquipment.run(name)
   }
 
   list(): PantryItem[] {
@@ -120,5 +137,38 @@ export class PantryStore {
   delete(id: string): boolean {
     const result = this.database.prepare('DELETE FROM pantry_items WHERE id = ?').run(id)
     return result.changes === 1
+  }
+
+  listEquipment(): KitchenEquipment[] {
+    const rows = this.database
+      .prepare('SELECT name, enabled FROM kitchen_equipment ORDER BY name')
+      .all()
+
+    return rows.map((row) => {
+      if (typeof row.name !== 'string' || !isEquipmentName(row.name)) {
+        throw new Error('Unexpected kitchen equipment name in database')
+      }
+      if (typeof row.enabled !== 'number') {
+        throw new Error('Unexpected kitchen equipment setting in database')
+      }
+      return { name: row.name, enabled: row.enabled === 1 }
+    })
+  }
+
+  setEquipment(enabledNames: EquipmentName[]): KitchenEquipment[] {
+    this.database.exec('BEGIN IMMEDIATE')
+    try {
+      this.database.prepare('UPDATE kitchen_equipment SET enabled = 0').run()
+      const enable = this.database.prepare(
+        'UPDATE kitchen_equipment SET enabled = 1 WHERE name = ?',
+      )
+      for (const name of enabledNames) enable.run(name)
+      this.database.exec('COMMIT')
+    } catch (error: unknown) {
+      this.database.exec('ROLLBACK')
+      throw error
+    }
+
+    return this.listEquipment()
   }
 }

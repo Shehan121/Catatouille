@@ -1,6 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { ZodError } from 'zod'
-import { createPantryItemSchema, updatePantryItemSchema } from './schemas.js'
+import { getExpiryNotifications, getRecipeSuggestions } from './services.js'
+import {
+  createPantryItemSchema,
+  updateEquipmentSchema,
+  updatePantryItemSchema,
+} from './schemas.js'
 import { PantryStore } from './store.js'
 
 const maxBodyBytes = 16_384
@@ -29,9 +34,9 @@ function sendJson(
   response.end(JSON.stringify(value))
 }
 
-function sendValidationError(response: ServerResponse, error: ZodError): void {
+function sendValidationError(response: ServerResponse, error: ZodError, message: string): void {
   sendJson(response, 400, {
-    error: 'Invalid pantry item',
+    error: message,
     issues: error.issues.map((issue) => ({
       field: issue.path.join('.'),
       message: issue.message,
@@ -96,7 +101,7 @@ async function handleRequest(
     const body = await readJsonBody(request)
     const result = createPantryItemSchema.safeParse(body)
     if (!result.success) {
-      sendValidationError(response, result.error)
+      sendValidationError(response, result.error, 'Invalid pantry item')
       return
     }
 
@@ -105,12 +110,42 @@ async function handleRequest(
     return
   }
 
+  if (url.pathname === '/api/equipment' && request.method === 'GET') {
+    sendJson(response, 200, { equipment: store.listEquipment() })
+    return
+  }
+
+  if (url.pathname === '/api/equipment' && request.method === 'PUT') {
+    const body = await readJsonBody(request)
+    const result = updateEquipmentSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Invalid equipment settings')
+      return
+    }
+
+    sendJson(response, 200, { equipment: store.setEquipment(result.data.equipment) })
+    return
+  }
+
+  if (url.pathname === '/api/notifications' && request.method === 'GET') {
+    sendJson(response, 200, { notifications: getExpiryNotifications(store.list()) })
+    return
+  }
+
+  if (url.pathname === '/api/recipes' && request.method === 'GET') {
+    const equipment = store.listEquipment().filter((tool) => tool.enabled).map((tool) => tool.name)
+    sendJson(response, 200, {
+      recipes: getRecipeSuggestions(store.list(), equipment),
+    })
+    return
+  }
+
   const itemMatch = url.pathname.match(/^\/api\/pantry\/([^/]+)$/)
   if (itemMatch && request.method === 'PATCH') {
     const body = await readJsonBody(request)
     const result = updatePantryItemSchema.safeParse(body)
     if (!result.success) {
-      sendValidationError(response, result.error)
+      sendValidationError(response, result.error, 'Invalid pantry item')
       return
     }
 

@@ -26,6 +26,29 @@ test('pantry API validates and supports item CRUD', async () => {
     assert.equal(health.status, 200)
     assert.deepEqual(await health.json(), { status: 'ok' })
 
+    const equipmentResponse = await fetch(`${baseUrl}/api/equipment`)
+    const equipmentBody = await equipmentResponse.json() as { equipment: Array<{ name: string; enabled: boolean }> }
+    assert.ok(equipmentBody.equipment.length > 0)
+    assert.ok(equipmentBody.equipment.every((tool) => !tool.enabled))
+
+    const equipmentUpdate = await fetch(`${baseUrl}/api/equipment`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ equipment: ['Oven'] }),
+    })
+    assert.equal(equipmentUpdate.status, 200)
+    const updatedEquipmentBody = await equipmentUpdate.json() as {
+      equipment: Array<{ name: string; enabled: boolean }>
+    }
+    assert.ok(updatedEquipmentBody.equipment.some((tool) => tool.name === 'Oven' && tool.enabled))
+
+    const invalidEquipment = await fetch(`${baseUrl}/api/equipment`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ equipment: ['Microwave'] }),
+    })
+    assert.equal(invalidEquipment.status, 400)
+
     const invalidDate = await fetch(`${baseUrl}/api/pantry`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -56,6 +79,11 @@ test('pantry API validates and supports item CRUD', async () => {
     assert.equal(createdBody.item.name, 'Spinach')
     assert.equal(createdBody.item.useBy, '2030-03-01')
     assert.ok(createdBody.item.id)
+
+    const recipesResponse = await fetch(`${baseUrl}/api/recipes`)
+    const recipesBody = await recipesResponse.json() as { recipes: Array<{ id: string }> }
+    assert.ok(recipesBody.recipes.some((recipe) => recipe.id === 'green-goddess-bowl'))
+    assert.ok(recipesBody.recipes.some((recipe) => recipe.id === 'tomato-toast'))
 
     const listResponse = await fetch(`${baseUrl}/api/pantry`)
     const listBody = await listResponse.json() as { items: Array<{ id: string }> }
