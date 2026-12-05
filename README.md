@@ -1,5 +1,7 @@
 # Catatouille
 
+[![CI](https://github.com/Shehan121/Catatouille/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Shehan121/Catatouille/actions/workflows/ci.yml)
+
 **Scan it. Track it. Cook it.**
 
 Catatouille is a kitchen assistant designed to help people waste less food. It tracks grocery expiry dates, helps you use ingredients in time, and suggests recipes based on your pantry and kitchen equipment.
@@ -15,6 +17,10 @@ The local MVP has a persistent pantry, kitchen-equipment preferences, in-app exp
 - Node.js HTTP server with SQLite for pantry storage
 - Lucide for interface icons
 - CSS for responsive styling
+
+## Automation
+
+GitHub Actions runs lint, frontend and API builds, API tests, and Playwright browser tests on pull requests and pushes to `main`. Dependabot checks npm dependencies and GitHub Actions weekly.
 
 ## Getting started
 
@@ -33,7 +39,7 @@ npm run dev:api
 
 The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatouille.sqlite` by default; set `DATABASE_PATH` to use another location. The API binds to `127.0.0.1` by default and has no authentication, so keep it private.
 
-Check the production build and lint the code with:
+Run the production builds, API tests, and lint with:
 
 ```bash
 npm run build
@@ -42,11 +48,23 @@ npm run test:api
 npm run lint
 ```
 
+To run the browser tests locally, install Chromium once and run Playwright:
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser tests start their own frontend and API and use an in-memory SQLite database, so they do not touch `data/catatouille.sqlite`.
+
 The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, plus `GET /api/notifications` and `GET /api/recipes`.
 
 ## Project structure
 
 ```text
+.github/
+  workflows/ci.yml  Pull request and main-branch CI
+e2e/                Browser end-to-end tests
 src/
   features/
     dashboard/    Dashboard screen and styles
@@ -55,8 +73,9 @@ src/
   App.tsx         App shell and navigation
   types.ts        Shared domain types
 server/
-  src/            HTTP API, SQLite store, validation, and suggestion logic
-  test/           API and service tests
+  src/             HTTP API, SQLite store, validation, and suggestion logic
+  test/            API tests and isolated browser-test API server
+playwright.config.ts
 ```
 
 ## Contributing
