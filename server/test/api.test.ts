@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
+import { createApiServer } from '../src/api.js'
+import { PantryStore } from '../src/store.js'
+
+test('pantry API validates and supports item CRUD', async () => {
+  const database = new DatabaseSync(':memory:')
+  const server = createApiServer(new PantryStore(database))
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    server.close()
+    database.close()
+    throw new Error('Test API did not bind to a TCP port')
+  }
+  const baseUrl = `http://127.0.0.1:${address.port}`
+
+  try {
+    const health = await fetch(`${baseUrl}/api/health`)
+    assert.equal(health.status, 200)
+    assert.deepEqual(await health.json(), { status: 'ok' })
+
+    const invalidDate = await fetch(`${baseUrl}/api/pantry`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Spinach',
+        amount: '1 bag',
+        category: 'Produce',
+        useBy: '2030-02-30',
+      }),
+    })
+    assert.equal(invalidDate.status, 400)
+
+    const malformedId = await fetch(`${baseUrl}/api/pantry/%`, { method: 'DELETE' })
+    assert.equal(malformedId.status, 400)
+
+    const createdResponse = await fetch(`${baseUrl}/api/pantry`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: ' Spinach ',
+        amount: '1 bag',
+        category: 'Produce',
+        useBy: '2030-03-01',
+      }),
+    })
+    assert.equal(createdResponse.status, 201)
+    const createdBody = await createdResponse.json() as { item: { id: string; name: string; useBy: string } }
+    assert.equal(createdBody.item.name, 'Spinach')
+    assert.equal(createdBody.item.useBy, '2030-03-01')
+    assert.ok(createdBody.item.id)
+
+    const listResponse = await fetch(`${baseUrl}/api/pantry`)
+    const listBody = await listResponse.json() as { items: Array<{ id: string }> }
+    assert.deepEqual(listBody.items.map((item) => item.id), [createdBody.item.id])
+
+    const updatedResponse = await fetch(`${baseUrl}/api/pantry/${createdBody.item.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ amount: '2 bags', useBy: null }),
+    })
+    assert.equal(updatedResponse.status, 200)
+    const updatedBody = await updatedResponse.json() as { item: { amount: string; useBy: string | null } }
+    assert.equal(updatedBody.item.amount, '2 bags')
+    assert.equal(updatedBody.item.useBy, null)
+
+    const deletedResponse = await fetch(`${baseUrl}/api/pantry/${createdBody.item.id}`, {
+      method: 'DELETE',
+    })
+    assert.equal(deletedResponse.status, 204)
+
+    const emptyListResponse = await fetch(`${baseUrl}/api/pantry`)
+    const emptyListBody = await emptyListResponse.json() as { items: unknown[] }
+    assert.deepEqual(emptyListBody.items, [])
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve())
+    })
+    database.close()
+  }
+})

@@ -6,30 +6,43 @@ Catatoile is a kitchen assistant designed to help people waste less food. It tra
 
 ## Project status
 
-The project is at the web-app foundation stage. The current dashboard is a responsive UI prototype backed by sample data; scanning, accounts, storage, notifications, and recipe generation are not connected yet.
+The dashboard is a responsive UI prototype backed by sample data. The first backend slice provides a persistent pantry API; the dashboard is not connected to it yet. Scanning, accounts, notifications, and recipe generation remain future work.
 
 ## Tech stack
 
 - React and TypeScript
 - Vite for local development and production builds
+- Node.js HTTP server with SQLite for pantry storage
 - Lucide for interface icons
 - CSS for responsive styling
 
 ## Getting started
 
-Requires Node.js 20.19+ or 22.12+.
+Requires Node.js 22.13+.
 
 ```bash
 npm install
 npm run dev
 ```
 
+In a second terminal, start the pantry API:
+
+```bash
+npm run dev:api
+```
+
+The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatoile.sqlite` by default; set `DATABASE_PATH` to use another location. The API binds to `127.0.0.1` by default and has no authentication, so keep it private.
+
 Check the production build and lint the code with:
 
 ```bash
 npm run build
+npm run build:api
+npm run test:api
 npm run lint
 ```
+
+The initial API supports `GET /api/health` and pantry item `GET`, `POST`, `PATCH`, and `DELETE` endpoints under `/api/pantry`.
 
 ## Project structure
 
@@ -40,6 +53,9 @@ src/
     pantry/       Pantry types and sample kitchen data
   App.tsx         App shell and navigation
   types.ts        Shared domain types
+server/
+  src/            HTTP API, SQLite store, and request validation
+  test/           API tests
 ```
 
 ## Contributing
