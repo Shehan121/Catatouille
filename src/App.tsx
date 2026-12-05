@@ -131,9 +131,9 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="#overview" aria-label="Catatoile home">
+        <a className="brand" href="#overview" aria-label="Catatouille home">
           <CookingPot size={20} strokeWidth={1.7} aria-hidden="true" />
-          <span>catatoile</span>
+          <span>catatouille</span>
         </a>
 
         <p className="sidebar-label">Kitchen</p>

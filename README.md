@@ -1,8 +1,8 @@
-# Catatoile
+# Catatouille
 
 **Scan it. Track it. Cook it.**
 
-Catatoile is a kitchen assistant designed to help people waste less food. It tracks grocery expiry dates, helps you use ingredients in time, and suggests recipes based on your pantry and kitchen equipment.
+Catatouille is a kitchen assistant designed to help people waste less food. It tracks grocery expiry dates, helps you use ingredients in time, and suggests recipes based on your pantry and kitchen equipment.
 
 ## Project status
 
@@ -31,7 +31,7 @@ In a second terminal, start the pantry API:
 npm run dev:api
 ```
 
-The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatoile.sqlite` by default; set `DATABASE_PATH` to use another location. The API binds to `127.0.0.1` by default and has no authentication, so keep it private.
+The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatouille.sqlite` by default; set `DATABASE_PATH` to use another location. The API binds to `127.0.0.1` by default and has no authentication, so keep it private.
 
 Check the production build and lint the code with:
 

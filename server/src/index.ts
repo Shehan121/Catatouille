@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { dirname, resolve } from 'node:path'
 import { createApiServer } from './api.js'
@@ -10,8 +10,15 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error('API_PORT must be an integer between 1 and 65535')
 }
 
-const databasePath = resolve(process.env.DATABASE_PATH ?? 'data/catatoile.sqlite')
+const databasePath = resolve(process.env.DATABASE_PATH ?? 'data/catatouille.sqlite')
 mkdirSync(dirname(databasePath), { recursive: true })
+
+const legacyDatabasePath = resolve('data/catatoile.sqlite')
+if (process.env.DATABASE_PATH === undefined
+  && !existsSync(databasePath)
+  && existsSync(legacyDatabasePath)) {
+  renameSync(legacyDatabasePath, databasePath)
+}
 
 const database = new DatabaseSync(databasePath)
 const server = createApiServer(new PantryStore(database))
@@ -23,7 +30,7 @@ server.on('error', (error: Error) => {
 })
 
 server.listen(port, host, () => {
-  console.log(`Catatoile API listening at http://${host}:${port}`)
+  console.log(`Catatouille API listening at http://${host}:${port}`)
 })
 
 let isShuttingDown = false
