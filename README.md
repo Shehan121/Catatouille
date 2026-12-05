@@ -1,75 +1,57 @@
-# Catatoile 
+# Catatoile
 
 **Scan it. Track it. Cook it.**
 
-Catatoile is an AI-powered kitchen assistant that helps you waste less food. Scan the expiry date on your groceries, get notified before they go bad, and get recipe ideas based on what you actually have at home and the equipment in your kitchen, including a calorie count for every suggestion.
+Catatoile is a kitchen assistant designed to help people waste less food. It tracks grocery expiry dates, helps you use ingredients in time, and suggests recipes based on your pantry and kitchen equipment.
 
-> **Status:** early development. Features and structure below describe the planned scope and may change.
+## Project status
 
----
-
-## Features
-
-- **Expiry date scanning:** take a photo of a product's date label and the app reads the date for you (OCR).
-- **AI analysis:** identifies the product and its expiry date, and adds it to your pantry automatically.
-- **Expiry notifications:** get a reminder when items are about to expire, so you can use them in time.
-- **Recipe suggestions:** ideas based on the ingredients you have, prioritising items that expire soonest.
-- **Equipment-aware:** recipes match the kitchen equipment you own (oven, air fryer, blender, etc.).
-- **Calorie count:** estimated calories per recipe and per serving.
-
-## How it works
-
-1. **Scan:** photograph the product or its expiry date.
-2. **Analyse:** AI extracts the product name and date and stores it in your pantry.
-3. **Track:** Catatoile watches your pantry and sends notifications as dates approach.
-4. **Cook:** it suggests recipes using what you have, what you can cook with, and what needs using up first.
+The project is at the web-app foundation stage. The current dashboard is a responsive UI prototype backed by sample data; scanning, accounts, storage, notifications, and recipe generation are not connected yet.
 
 ## Tech stack
 
-To be decided. Fill this in as choices are made.
-
-| Area | Choice |
-| --- | --- |
-| App / frontend | TBD |
-| Backend | TBD |
-| OCR / AI | TBD |
-| Notifications | TBD |
-| Database | TBD |
+- React and TypeScript
+- Vite for local development and production builds
+- Lucide for interface icons
+- CSS for responsive styling
 
 ## Getting started
 
-```bash
-# Clone the repository
-git clone https://github.com/<your-username>/catatoile.git
-cd catatoile
+Requires Node.js 20.19+ or 22.12+.
 
-# Install dependencies and run
-# (instructions will be added once the stack is chosen)
+```bash
+npm install
+npm run dev
 ```
 
-## Roadmap
+Check the production build and lint the code with:
 
-- [ ] Choose tech stack and set up project structure
-- [ ] Expiry date scanning (OCR)
-- [ ] Pantry storage and management
-- [ ] Expiry notifications
-- [ ] Equipment profile
-- [ ] Recipe suggestions based on pantry and equipment
-- [ ] Calorie estimation
-- [ ] Testing and first release
+```bash
+npm run build
+npm run lint
+```
+
+## Project structure
+
+```text
+src/
+  features/
+    dashboard/    Dashboard screen and styles
+    pantry/       Pantry types and sample kitchen data
+  App.tsx         App shell and navigation
+  types.ts        Shared domain types
+```
 
 ## Contributing
 
-Contributions, ideas and feedback are welcome. Open an issue to discuss a change, then submit a pull request from a feature branch:
+The `main` branch is protected: changes must be submitted through a pull request, and the rule applies to repository administrators. Reviews are not required yet, so a solo contributor can still merge their own pull request.
 
-```bash
-git switch -c feature/my-feature
-```
+## Product direction
 
-## License
+- Read product names and expiry dates from grocery photos
+- Keep a pantry with expiry reminders
+- Suggest recipes that use soon-to-expire ingredients
+- Match suggestions to the equipment available at home
+- Show estimated calories per recipe and serving
 
-To be decided. Add a `LICENSE` file before publishing.
-
-## Authors
-
-- Add your names and GitHub profiles here.
+See the roadmap and background in the project issues as implementation decisions are made.
