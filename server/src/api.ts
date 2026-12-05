@@ -1,0 +1,152 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { ZodError } from 'zod'
+import { createPantryItemSchema, updatePantryItemSchema } from './schemas.js'
+import { PantryStore } from './store.js'
+
+const maxBodyBytes = 16_384
+
+class RequestError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+  ) {
+    super(message)
+  }
+}
+
+function sendJson(
+  response: ServerResponse,
+  statusCode: number,
+  value: unknown,
+  headers: Record<string, string> = {},
+): void {
+  response.writeHead(statusCode, {
+    'cache-control': 'no-store',
+    'content-type': 'application/json; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    ...headers,
+  })
+  response.end(JSON.stringify(value))
+}
+
+function sendValidationError(response: ServerResponse, error: ZodError): void {
+  sendJson(response, 400, {
+    error: 'Invalid pantry item',
+    issues: error.issues.map((issue) => ({
+      field: issue.path.join('.'),
+      message: issue.message,
+    })),
+  })
+}
+
+async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+  const contentType = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase()
+  if (contentType !== 'application/json') {
+    throw new RequestError('Content-Type must be application/json', 415)
+  }
+
+  const chunks: Buffer[] = []
+  let bodySize = 0
+
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    bodySize += buffer.length
+    if (bodySize > maxBodyBytes) {
+      throw new RequestError('Request body is too large', 413)
+    }
+    chunks.push(buffer)
+  }
+
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+  } catch {
+    throw new RequestError('Request body must contain valid JSON', 400)
+  }
+}
+
+function decodeItemId(encodedId: string): string {
+  try {
+    return decodeURIComponent(encodedId)
+  } catch (error: unknown) {
+    if (error instanceof URIError) {
+      throw new RequestError('Pantry item id is invalid', 400)
+    }
+    throw error
+  }
+}
+
+async function handleRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  store: PantryStore,
+): Promise<void> {
+  const url = new URL(request.url ?? '/', 'http://localhost')
+
+  if (request.method === 'GET' && url.pathname === '/api/health') {
+    sendJson(response, 200, { status: 'ok' })
+    return
+  }
+
+  if (url.pathname === '/api/pantry' && request.method === 'GET') {
+    sendJson(response, 200, { items: store.list() })
+    return
+  }
+
+  if (url.pathname === '/api/pantry' && request.method === 'POST') {
+    const body = await readJsonBody(request)
+    const result = createPantryItemSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error)
+      return
+    }
+
+    const item = store.create(result.data)
+    sendJson(response, 201, { item }, { location: `/api/pantry/${item.id}` })
+    return
+  }
+
+  const itemMatch = url.pathname.match(/^\/api\/pantry\/([^/]+)$/)
+  if (itemMatch && request.method === 'PATCH') {
+    const body = await readJsonBody(request)
+    const result = updatePantryItemSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error)
+      return
+    }
+
+    const item = store.update(decodeItemId(itemMatch[1]), result.data)
+    if (!item) {
+      sendJson(response, 404, { error: 'Pantry item not found' })
+      return
+    }
+    sendJson(response, 200, { item })
+    return
+  }
+
+  if (itemMatch && request.method === 'DELETE') {
+    const deleted = store.delete(decodeItemId(itemMatch[1]))
+    if (!deleted) {
+      sendJson(response, 404, { error: 'Pantry item not found' })
+      return
+    }
+    response.writeHead(204)
+    response.end()
+    return
+  }
+
+  sendJson(response, 404, { error: 'Route not found' })
+}
+
+export function createApiServer(store: PantryStore): Server {
+  return createServer((request, response) => {
+    void handleRequest(request, response, store).catch((error: unknown) => {
+      if (error instanceof RequestError) {
+        sendJson(response, error.statusCode, { error: error.message })
+        return
+      }
+
+      console.error('Unhandled API request error', error)
+      sendJson(response, 500, { error: 'Internal server error' })
+    })
+  })
+}
