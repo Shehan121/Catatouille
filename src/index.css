@@ -1,20 +1,23 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap');
-
 :root {
-  font-family: 'DM Sans', sans-serif;
-  color: #292e28;
-  background: #f7f8f4;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #272a26;
+  background: #f5f4ef;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
 
-  --ink: #292e28;
-  --muted: #777d73;
-  --green: #697c5c;
-  --green-dark: #4c6142;
-  --line: #e9ebe5;
-  --serif: 'DM Serif Display', Georgia, serif;
+  --page: #f5f4ef;
+  --surface: #fffefa;
+  --line: #dfdfd8;
+  --ink: #272a26;
+  --secondary: #5b615a;
+  --muted: #737971;
+  --accent: #526a4d;
+  --accent-dark: #354d37;
+  --warning: #8d5b39;
+  --serif: Georgia, 'Times New Roman', serif;
 }
 
 * {
@@ -43,11 +46,11 @@ button {
 
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid #9aab87;
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
 ::selection {
-  color: #25301f;
-  background: #dce5d2;
+  color: #fff;
+  background: var(--accent-dark);
 }
