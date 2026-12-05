@@ -1,43 +1,92 @@
-import { Clock3, Leaf, Milk, ScanLine } from 'lucide-react'
-import { getExpiryLabel, kitchenTools, pantryItems, recipes } from '../pantry/sample-data'
+import { Bell, Clock3, Leaf, Milk, Pencil, Plus, Trash2 } from 'lucide-react'
+import type {
+  EquipmentOption,
+  ExpiryNotification,
+  PantryItem,
+  RecipeSuggestion,
+} from '../../types'
 import './dashboard.css'
 
 type DashboardPageProps = {
-  onScanClick: () => void
+  pantryItems: PantryItem[]
+  equipment: EquipmentOption[]
+  notifications: ExpiryNotification[]
+  recipes: RecipeSuggestion[]
+  isLoading: boolean
+  isSavingEquipment: boolean
+  error: string
+  onAddItem: () => void
+  onEditItem: (item: PantryItem) => void
+  onDeleteItem: (item: PantryItem) => void
+  onSaveEquipment: (names: string[]) => void
+  onRetry: () => void
 }
 
-export function DashboardPage({ onScanClick }: DashboardPageProps) {
-  const expiringItems = pantryItems
-    .filter((item) => item.daysUntilExpiry <= 2)
-    .sort((first, second) => first.daysUntilExpiry - second.daysUntilExpiry)
-  const firstItem = expiringItems[0]
-  const firstItemDue = firstItem ? getExpiryLabel(firstItem.daysUntilExpiry).toLowerCase() : ''
-  const pantryNames = new Map(pantryItems.map((item) => [item.id, item.name]))
+function formatUseBy(item: PantryItem, reminder?: ExpiryNotification): string {
+  if (reminder) return reminder.message
+  if (!item.useBy) return 'No date'
+
+  const date = new Date(`${item.useBy}T00:00:00.000Z`)
+  return `Use by ${new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(date)}`
+}
+
+export function DashboardPage({
+  pantryItems,
+  equipment,
+  notifications,
+  recipes,
+  isLoading,
+  isSavingEquipment,
+  error,
+  onAddItem,
+  onEditItem,
+  onDeleteItem,
+  onSaveEquipment,
+  onRetry,
+}: DashboardPageProps) {
+  const remindersByItem = new Map(notifications.map((reminder) => [reminder.itemId, reminder]))
+
+  function toggleEquipment(toolName: string) {
+    const selected = equipment.filter((tool) => tool.enabled).map((tool) => tool.name)
+    const next = selected.includes(toolName)
+      ? selected.filter((name) => name !== toolName)
+      : [...selected, toolName]
+    onSaveEquipment(next)
+  }
 
   return (
     <main className="dashboard" id="overview">
       <section className="welcome-row">
         <div>
-          <p className="eyebrow">First to use</p>
-          <h1>{firstItem ? `Use ${firstItem.name.toLowerCase()} ${firstItemDue}` : 'No items due soon'}</h1>
-          <p className="welcome-copy">
-            {expiringItems.length} pantry {expiringItems.length === 1 ? 'item is' : 'items are'} due within 2 days
-          </p>
+          <p className="eyebrow">Your kitchen</p>
+          <h1>Use what expires first</h1>
+          <p className="welcome-copy">Track groceries, expiry dates and meals that fit your kitchen</p>
         </div>
-        <button className="primary-button" type="button" onClick={onScanClick}>
-          <ScanLine size={17} strokeWidth={1.7} aria-hidden="true" />
-          Scan groceries
+        <button className="primary-button" type="button" onClick={onAddItem}>
+          <Plus size={17} strokeWidth={1.7} aria-hidden="true" />
+          Add an item
         </button>
       </section>
 
-      <section className="summary-row" aria-label="Pantry summary">
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={onRetry}>Try again</button>
+        </div>
+      )}
+
+      <section className="summary-row" aria-label="Kitchen summary">
         <div className="summary-item">
           <strong>{pantryItems.length}</strong>
           <span>Pantry items</span>
         </div>
         <div className="summary-item">
-          <strong>{expiringItems.length}</strong>
-          <span>Due in 2 days</span>
+          <strong>{notifications.length}</strong>
+          <span>Expiry reminders</span>
         </div>
         <div className="summary-item">
           <strong>{recipes.length}</strong>
@@ -49,51 +98,101 @@ export function DashboardPage({ onScanClick }: DashboardPageProps) {
         <article className="pantry-panel" id="pantry">
           <div className="section-heading">
             <div>
-              <h2>Use soon</h2>
-              <p>Ordered by use-by date</p>
+              <h2>Pantry</h2>
+              <p>Items ordered by use-by date</p>
             </div>
-            <span className="item-total">{expiringItems.length} items</span>
+            <span className="item-total">{pantryItems.length} items</span>
           </div>
-          <div className="pantry-table" role="table" aria-label="Ingredients nearing their use-by date">
-            <div className="pantry-table-head" role="row">
-              <span role="columnheader">Ingredient</span>
-              <span role="columnheader">Amount</span>
-              <span role="columnheader">Use by</span>
-            </div>
-            {expiringItems.map((item) => {
-              const CategoryIcon = item.category === 'Dairy' ? Milk : Leaf
+          {isLoading ? (
+            <p className="empty-note" role="status">Loading your pantry</p>
+          ) : pantryItems.length === 0 ? (
+            <p className="empty-note">Your pantry is empty. Add an item to get started.</p>
+          ) : (
+            <div className="pantry-table" role="table" aria-label="Pantry items">
+              <div className="pantry-table-head" role="row">
+                <span role="columnheader">Ingredient</span>
+                <span role="columnheader">Amount</span>
+                <span role="columnheader">Use by</span>
+                <span role="columnheader" aria-label="Actions" />
+              </div>
+              {pantryItems.map((item) => {
+                const CategoryIcon = item.category.toLowerCase() === 'dairy' ? Milk : Leaf
+                const reminder = remindersByItem.get(item.id)
 
-              return (
-                <div className="pantry-row" role="row" key={item.id}>
-                  <span className="ingredient-name" role="cell">
-                    <CategoryIcon size={17} strokeWidth={1.6} aria-hidden="true" />
-                    <span>
-                      <strong>{item.name}</strong>
-                      <small>{item.category}</small>
+                return (
+                  <div className="pantry-row" role="row" key={item.id}>
+                    <span className="ingredient-name" role="cell">
+                      <CategoryIcon size={17} strokeWidth={1.6} aria-hidden="true" />
+                      <span>
+                        <strong>{item.name}</strong>
+                        <small>{item.category}</small>
+                      </span>
                     </span>
-                  </span>
-                  <span className="ingredient-amount" role="cell">{item.amount}</span>
-                  <span className={`ingredient-date${item.daysUntilExpiry === 0 ? ' is-today' : ''}`} role="cell">
-                    {item.daysUntilExpiry === 0 && <span className="date-mark" aria-hidden="true" />}
-                    {getExpiryLabel(item.daysUntilExpiry)}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-          {expiringItems.length === 0 && <p className="empty-note">No ingredients are due in the next two days</p>}
+                    <span className="ingredient-amount" role="cell">{item.amount}</span>
+                    <span className={`ingredient-date${reminder && reminder.daysUntilUseBy <= 0 ? ' is-urgent' : ''}`} role="cell">
+                      {reminder && reminder.daysUntilUseBy <= 0 && <span className="date-mark" aria-hidden="true" />}
+                      {formatUseBy(item, reminder)}
+                    </span>
+                    <span className="item-actions" role="cell">
+                      <button type="button" onClick={() => onEditItem(item)} aria-label={`Edit ${item.name}`}>
+                        <Pencil size={15} strokeWidth={1.7} aria-hidden="true" />
+                      </button>
+                      <button type="button" onClick={() => onDeleteItem(item)} aria-label={`Remove ${item.name}`}>
+                        <Trash2 size={15} strokeWidth={1.7} aria-hidden="true" />
+                      </button>
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </article>
 
-        <aside className="equipment-panel" id="kitchen">
-          <div className="section-heading">
-            <div>
-              <h2>Kitchen equipment</h2>
-              <p>Used to match recipe ideas</p>
+        <aside className="side-panels">
+          <section className="reminders-panel" aria-labelledby="reminders-heading">
+            <div className="section-heading">
+              <div>
+                <h2 id="reminders-heading">Use soon</h2>
+                <p>Items with a date in the next 3 days</p>
+              </div>
+              <Bell size={17} strokeWidth={1.6} aria-hidden="true" />
             </div>
-          </div>
-          <ul className="equipment-list">
-            {kitchenTools.map((tool) => <li key={tool}>{tool}</li>)}
-          </ul>
+            {notifications.length === 0 ? (
+              <p className="empty-note">No items due in the next 3 days</p>
+            ) : (
+              <ul className="reminder-list">
+                {notifications.map((reminder) => (
+                  <li key={reminder.itemId}>
+                    <span className="reminder-dot" aria-hidden="true" />
+                    <span><strong>{reminder.itemName}</strong><small>{reminder.message}</small></span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="equipment-panel" id="kitchen">
+            <div className="section-heading">
+              <div>
+                <h2>Kitchen equipment</h2>
+                <p>Used to match recipe ideas</p>
+              </div>
+            </div>
+            <div className="equipment-form">
+              {equipment.map((tool) => (
+                <label key={tool.name}>
+                  <input
+                    type="checkbox"
+                    checked={tool.enabled}
+                    disabled={isSavingEquipment}
+                    onChange={() => toggleEquipment(tool.name)}
+                  />
+                  <span>{tool.name}</span>
+                </label>
+              ))}
+              {isSavingEquipment && <span className="equipment-saving" role="status">Saving</span>}
+            </div>
+          </section>
         </aside>
       </section>
 
@@ -101,27 +200,41 @@ export function DashboardPage({ onScanClick }: DashboardPageProps) {
         <div className="section-heading">
           <div>
             <h2>Ideas from your pantry</h2>
-            <p>Recipes that use ingredients you already have</p>
+            <p>Matches your ingredients and equipment</p>
           </div>
         </div>
-        <div className="recipe-list">
-          {recipes.map((recipe, index) => (
-            <article className="recipe-row" key={recipe.id}>
-              <span className="recipe-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-              <div className="recipe-copy">
-                <h3>{recipe.name}</h3>
-                <p>{recipe.description}</p>
-                <span className="recipe-ingredients">
-                  {recipe.uses.map((id) => pantryNames.get(id) ?? id).join(' · ')}
-                </span>
-              </div>
-              <div className="recipe-meta">
-                <span><Clock3 size={15} strokeWidth={1.6} aria-hidden="true" /> {recipe.minutes} min</span>
-                <span>{recipe.estimatedCaloriesPerServing} kcal / serving*</span>
-              </div>
-            </article>
-          ))}
-        </div>
+        {recipes.length === 0 ? (
+          <p className="empty-note">Add pantry items and choose your equipment to see recipe ideas</p>
+        ) : (
+          <div className="recipe-list">
+            {recipes.map((recipe, index) => (
+              <article className="recipe-row" key={recipe.id}>
+                <span className="recipe-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                <div className="recipe-copy">
+                  <h3>{recipe.name}</h3>
+                  <p>{recipe.description}</p>
+                  <span className="recipe-ingredients">
+                    In pantry: {recipe.matchedIngredients.join(' · ')}
+                  </span>
+                  {recipe.missingIngredients.length > 0 && (
+                    <span className="recipe-missing">
+                      Also needs: {recipe.missingIngredients.join(' · ')}
+                    </span>
+                  )}
+                  {recipe.requiredEquipment.length > 0 && (
+                    <span className="recipe-tools">
+                      Equipment: {recipe.requiredEquipment.join(' · ')}
+                    </span>
+                  )}
+                </div>
+                <div className="recipe-meta">
+                  <span><Clock3 size={15} strokeWidth={1.6} aria-hidden="true" /> {recipe.minutes} min</span>
+                  <span>{recipe.estimatedCaloriesPerServing} kcal / serving*</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
         <p className="nutrition-note">*Calorie counts are estimates</p>
       </section>
     </main>

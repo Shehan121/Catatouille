@@ -6,7 +6,7 @@ Catatoile is a kitchen assistant designed to help people waste less food. It tra
 
 ## Project status
 
-The dashboard is a responsive UI prototype backed by sample data. The first backend slice provides a persistent pantry API; the dashboard is not connected to it yet. Scanning, accounts, notifications, and recipe generation remain future work.
+The local MVP has a persistent pantry, kitchen-equipment preferences, in-app expiry reminders, and rule-based recipe suggestions. OCR, AI-generated recipes, user accounts, and push notifications are not connected.
 
 ## Tech stack
 
@@ -42,7 +42,7 @@ npm run test:api
 npm run lint
 ```
 
-The initial API supports `GET /api/health` and pantry item `GET`, `POST`, `PATCH`, and `DELETE` endpoints under `/api/pantry`.
+The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, plus `GET /api/notifications` and `GET /api/recipes`.
 
 ## Project structure
 
@@ -50,12 +50,13 @@ The initial API supports `GET /api/health` and pantry item `GET`, `POST`, `PATCH
 src/
   features/
     dashboard/    Dashboard screen and styles
-    pantry/       Pantry types and sample kitchen data
+    pantry/       Pantry item form
+  lib/api.ts      Frontend API client
   App.tsx         App shell and navigation
   types.ts        Shared domain types
 server/
-  src/            HTTP API, SQLite store, and request validation
-  test/           API tests
+  src/            HTTP API, SQLite store, validation, and suggestion logic
+  test/           API and service tests
 ```
 
 ## Contributing
