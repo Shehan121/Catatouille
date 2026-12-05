@@ -44,7 +44,7 @@ src/
 
 ## Contributing
 
-The `main` branch is protected: changes must be submitted through a pull request, and the rule applies to repository administrators. Reviews are not required yet, so a solo contributor can still merge their own pull request.
+The `main` branch is protected: changes must be submitted through a pull request, and the rule applies to repository administrators. Pull requests automatically request `@Shehan121` as the code owner. Reviews are not required yet, so a solo contributor can still merge their own pull request.
 
 ## Product direction
 
