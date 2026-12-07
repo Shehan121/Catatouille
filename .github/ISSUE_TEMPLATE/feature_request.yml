@@ -1,0 +1,68 @@
+name: Feature request
+description: Suggest a change, with the criteria that would make it done
+title: '[Feature]: '
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Existing issues on this repository use a **Goal** and **Acceptance criteria** shape. Following it keeps the backlog consistent and makes the change easy to review.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One short paragraph describing the outcome, not the implementation.
+      placeholder: Let people keep a shortlist of recipes they want to cook again.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: Bullet points that must be true for this to be finished.
+      placeholder: |
+        - Save and unsave a recipe from the suggestions list
+        - Persist saved recipes across restarts
+        - Cover the behaviour with tests
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Pantry items
+        - Expiry reminders
+        - Recipe ideas
+        - Kitchen equipment
+        - Accessibility
+        - API and data
+        - Deployment and operations
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any other way to solve this, or why the simplest version would not be enough.
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Sketches, links, prior discussion in the improvements log.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked the improvements log discussion and existing issues
+          required: true
+        - label: I am willing to open a pull request for this
+          required: false

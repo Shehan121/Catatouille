@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to this project are recorded here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The project is pre-1.0, so the minor version may include breaking changes to the
+local API and database file.
+
+## [Unreleased]
+
+### In review
+
+- Saved recipes with SQLite persistence: save and unsave ideas, a saved-recipes
+  view, and stale entries handled when a recipe leaves the catalog (#21).
+- Keyboard and screen-reader support: focus-trapped dialog with Escape and focus
+  return, announced save and error states, skip link, accessible table counts (#12).
+- Private-by-default home-server deployment: Docker Compose with nginx in front,
+  systemd unit, backup script, deployment guide, and a health check that probes
+  SQLite (#9).
+
+## [0.1.0] - 2026-12-07
+
+First state of the local MVP, covering the work merged to `main` before the
+repository was documented as a product.
+
+### Added
+
+- React and TypeScript dashboard with a persistent pantry list, ordering items by
+  use-by date and flagging those that need attention.
+- Pantry API on Node's HTTP server with Zod validation and SQLite storage:
+  create, read, update and delete items under `/api/pantry`.
+- Kitchen equipment preferences that gate which recipe ideas are shown.
+- Rule-based recipe suggestions that match pantry ingredients and available
+  equipment, with estimated time and calories per serving.
+- Expiry reminders for items due within three days, including overdue items.
+- Pantry search, category and expiry filters, sorting, and a no-results state.
+- Browser end-to-end tests with Playwright, plus API tests using `node:test`.
+- GitHub Actions CI running lint, frontend and API builds, API tests and browser
+  tests on pull requests and pushes to `main`.
+- Weekly Dependabot updates for npm packages and GitHub Actions.
+- Repository documentation: README, CI notes, `SECURITY.md` placeholder and
+  `CODEOWNERS`.
+
+### Changed
+
+- Product renamed from "Catatoile" to "Catatouille", including the SQLite file
+  name and branding.
+- Dashboard refined into a quieter, list-first kitchen layout.

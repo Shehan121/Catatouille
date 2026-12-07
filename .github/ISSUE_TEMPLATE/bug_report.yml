@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in the app, API or automation is not working
+title: '[Bug]: '
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please leave out pantry contents, database files and anything else you would not want public.
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened
+      description: What did you do, and what went wrong?
+      placeholder: I added a pantry item with a use-by date and the reminder said "Use tomorrow" instead of "Use today".
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the app with npm run dev and npm run dev:api
+        2. Add an item named "Spinach" with today's date
+        3. Look at the "Use soon" panel
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Pantry items
+        - Expiry reminders
+        - Recipe ideas
+        - Kitchen equipment
+        - API
+        - Build, CI or dependencies
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Node.js version and browser
+      placeholder: macOS 15, Node 22.13, Safari 18
+    validations:
+      required: false
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or screenshots
+      description: Paste terminal output or attach images. Redact paths and personal data.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and discussions for the same problem
+          required: true
+        - label: This is not a security vulnerability (those go through the Security tab)
+          required: true
