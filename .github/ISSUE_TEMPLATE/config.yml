@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ideas and the improvements log
+    url: https://github.com/Shehan121/Catatouille/discussions/43
+    about: Propose an improvement or check what is already suggested before filing a task.
+  - name: Questions and general help
+    url: https://github.com/Shehan121/Catatouille/discussions
+    about: Ask in Discussions instead of opening an issue.
+  - name: Report a security vulnerability
+    url: https://github.com/Shehan121/Catatouille/security/advisories/new
+    about: Please report vulnerabilities privately, never in a public issue.
