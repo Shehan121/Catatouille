@@ -78,6 +78,13 @@ server/
 playwright.config.ts
 ```
 
+## Deployment
+
+The app runs on a home server with Docker Compose or systemd; the API stays on
+loopback until authentication lands. See [docs/deployment.md](docs/deployment.md)
+for the production configuration, health checks, backup and restore steps, and
+the checklist to satisfy before exposing the app beyond the host.
+
 ## Contributing
 
 The `main` branch is protected: changes must be submitted through a pull request, and the rule applies to repository administrators. Pull requests automatically request `@Shehan121` and `@Bihandu-De-Silva` as code owners. Reviews are not required yet, so a solo contributor can still merge their own pull request.
