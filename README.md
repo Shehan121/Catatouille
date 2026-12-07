@@ -91,3 +91,7 @@ The `main` branch is protected: changes must be submitted through a pull request
 - Show estimated calories per recipe and serving
 
 See the roadmap and background in the project issues as implementation decisions are made.
+
+## License
+
+Released under the [MIT License](LICENSE).

@@ -109,6 +109,11 @@ Update the README when commands, endpoints or project structure change.
 Deployment changes belong in [docs/deployment.md](docs/deployment.md), and
 user-visible changes should be noted in [CHANGELOG.md](CHANGELOG.md).
 
+## Licensing of contributions
+
+Catatouille is released under the [MIT License](LICENSE). By opening a pull
+request you agree that your contribution is provided under the same license.
+
 ## Reporting problems
 
 - Bugs: use the Bug report template and include reproduction steps.
