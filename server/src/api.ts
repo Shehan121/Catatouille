@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { ZodError } from 'zod'
-import { getExpiryNotifications, getRecipeSuggestions } from './services.js'
+import { findRecipeTemplate } from './catalog.js'
+import { getExpiryNotifications, getRecipeSuggestions, getSavedRecipes } from './services.js'
 import {
   createPantryItemSchema,
   updateEquipmentSchema,
@@ -137,6 +138,30 @@ async function handleRequest(
     sendJson(response, 200, {
       recipes: getRecipeSuggestions(store.list(), equipment),
     })
+    return
+  }
+
+  if (url.pathname === '/api/favorites' && request.method === 'GET') {
+    sendJson(response, 200, { favorites: getSavedRecipes(store.listFavorites()) })
+    return
+  }
+
+  const favoriteMatch = url.pathname.match(/^\/api\/favorites\/([^/]+)$/)
+  if (favoriteMatch && request.method === 'PUT') {
+    const recipeId = decodeItemId(favoriteMatch[1])
+    if (!findRecipeTemplate(recipeId)) {
+      sendJson(response, 404, { error: 'Recipe not found' })
+      return
+    }
+
+    sendJson(response, 200, { favorite: getSavedRecipes([store.saveFavorite(recipeId)])[0] })
+    return
+  }
+
+  if (favoriteMatch && request.method === 'DELETE') {
+    store.removeFavorite(decodeItemId(favoriteMatch[1]))
+    response.writeHead(204)
+    response.end()
     return
   }
 

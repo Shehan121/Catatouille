@@ -28,6 +28,16 @@ export type ExpiryNotification = {
   message: string
 }
 
+export type SavedRecipe = {
+  recipeId: string
+  savedAt: string
+  available: boolean
+  name: string | null
+  description: string | null
+  minutes: number | null
+  estimatedCaloriesPerServing: number | null
+}
+
 export type RecipeSuggestion = {
   id: string
   name: string

@@ -16,6 +16,10 @@ export type RecipeTemplate = {
   estimatedCaloriesPerServing: number
 }
 
+export function findRecipeTemplate(id: string): RecipeTemplate | undefined {
+  return recipeCatalog.find((recipe) => recipe.id === id)
+}
+
 export const recipeCatalog: RecipeTemplate[] = [
   {
     id: 'green-goddess-bowl',

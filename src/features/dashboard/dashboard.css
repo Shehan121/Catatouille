@@ -676,6 +676,116 @@
   }
 }
 
+.favorite-button {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--secondary);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.favorite-button:hover:not(:disabled) {
+  color: var(--accent-dark);
+  background: #eef0ea;
+  border-color: #b9c3b3;
+}
+
+.favorite-button.is-saved {
+  color: var(--accent-dark);
+  background: #e9ece5;
+  border-color: #b9c3b3;
+}
+
+.favorite-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.saved-section {
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.saved-list {
+  display: grid;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.saved-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.saved-list a {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.saved-list a:hover strong {
+  color: var(--accent-dark);
+  text-decoration: underline;
+}
+
+.saved-list strong {
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.saved-list small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.saved-missing {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+}
+
+.saved-list li > button {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.saved-list li > button:hover:not(:disabled) {
+  color: #7c3f32;
+  background: #f5eae5;
+  border-color: #e8d2c8;
+}
+
+.recipe-row:target {
+  background: #eef0ea;
+  outline: 2px solid #526a4d33;
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
