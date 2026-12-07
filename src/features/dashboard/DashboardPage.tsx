@@ -1,4 +1,5 @@
-import { Bell, Clock3, Leaf, Milk, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Bell, Clock3, Leaf, Milk, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import type {
   EquipmentOption,
   ExpiryNotification,
@@ -49,6 +50,57 @@ export function DashboardPage({
   onRetry,
 }: DashboardPageProps) {
   const remindersByItem = new Map(notifications.map((reminder) => [reminder.itemId, reminder]))
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('All')
+  const [expiryState, setExpiryState] = useState('All')
+  const [sortBy, setSortBy] = useState('useBy')
+
+  const categories = useMemo(
+    () => ['All', ...Array.from(new Set(pantryItems.map((item) => item.category))).sort()],
+    [pantryItems],
+  )
+
+  const filteredPantryItems = useMemo(() => {
+    const today = new Date()
+    today.setUTCHours(0, 0, 0, 0)
+
+    const filtered = pantryItems.filter((item) => {
+      if (search && !item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) {
+        return false
+      }
+      if (category !== 'All' && item.category !== category) return false
+
+      if (expiryState !== 'All') {
+        if (!item.useBy) {
+          if (expiryState !== 'No date') return false
+        } else {
+          const useBy = new Date(`${item.useBy}T00:00:00.000Z`)
+          const daysUntilUseBy = Math.floor((useBy.getTime() - today.getTime()) / 86_400_000)
+          if (expiryState === 'Expired' && daysUntilUseBy >= 0) return false
+          if (expiryState === 'Due soon' && (daysUntilUseBy < 0 || daysUntilUseBy > 3)) return false
+          if (expiryState === 'Later' && daysUntilUseBy <= 3) return false
+        }
+      }
+      return true
+    })
+
+    return [...filtered].sort((left, right) => {
+      if (sortBy === 'name') return left.name.localeCompare(right.name)
+      if (!left.useBy) return right.useBy ? 1 : left.name.localeCompare(right.name)
+      if (!right.useBy) return -1
+      return left.useBy.localeCompare(right.useBy) || left.name.localeCompare(right.name)
+    })
+  }, [category, expiryState, pantryItems, search, sortBy])
+
+  const hasActiveFilters =
+    search.trim() !== '' || category !== 'All' || expiryState !== 'All' || sortBy !== 'useBy'
+
+  function clearFilters() {
+    setSearch('')
+    setCategory('All')
+    setExpiryState('All')
+    setSortBy('useBy')
+  }
 
   function toggleEquipment(toolName: string) {
     const selected = equipment.filter((tool) => tool.enabled).map((tool) => tool.name)
@@ -99,14 +151,80 @@ export function DashboardPage({
           <div className="section-heading">
             <div>
               <h2>Pantry</h2>
-              <p>Items ordered by use-by date</p>
+              <p>Search, filter and sort your items</p>
             </div>
-            <span className="item-total">{pantryItems.length} items</span>
+            <span className="item-total">
+              {filteredPantryItems.length === pantryItems.length
+                ? `${pantryItems.length} items`
+                : `${filteredPantryItems.length} of ${pantryItems.length} items`}
+            </span>
           </div>
+          {pantryItems.length > 0 && (
+            <div className="pantry-controls" aria-label="Pantry filters">
+              <label className="pantry-search">
+                <span className="visually-hidden">Search pantry items</span>
+                <Search size={15} strokeWidth={1.7} aria-hidden="true" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search items"
+                />
+              </label>
+              <label>
+                <span className="visually-hidden">Filter by category</span>
+                <select
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
+                  aria-label="Filter by category"
+                >
+                  {categories.map((option) => (
+                    <option key={option} value={option}>{option === 'All' ? 'All categories' : option}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="visually-hidden">Filter by expiry state</span>
+                <select
+                  value={expiryState}
+                  onChange={(event) => setExpiryState(event.target.value)}
+                  aria-label="Filter by expiry state"
+                >
+                  {['All', 'Expired', 'Due soon', 'Later', 'No date'].map((option) => (
+                    <option key={option} value={option}>{option === 'All' ? 'Any expiry state' : option}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="visually-hidden">Sort pantry items</span>
+                <select
+                  value={sortBy}
+                  onChange={(event) => setSortBy(event.target.value)}
+                  aria-label="Sort pantry items"
+                >
+                  <option value="useBy">Use-by date</option>
+                  <option value="name">Name</option>
+                </select>
+              </label>
+              <button
+                className="clear-filters"
+                type="button"
+                onClick={clearFilters}
+                disabled={!hasActiveFilters}
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
           {isLoading ? (
             <p className="empty-note" role="status">Loading your pantry</p>
           ) : pantryItems.length === 0 ? (
             <p className="empty-note">Your pantry is empty. Add an item to get started.</p>
+          ) : filteredPantryItems.length === 0 ? (
+            <p className="empty-note" role="status">
+              No pantry items match these filters.
+              <button type="button" onClick={clearFilters}>Clear filters</button>
+            </p>
           ) : (
             <div className="pantry-table" role="table" aria-label="Pantry items">
               <div className="pantry-table-head" role="row">
@@ -115,7 +233,7 @@ export function DashboardPage({
                 <span role="columnheader">Use by</span>
                 <span role="columnheader" aria-label="Actions" />
               </div>
-              {pantryItems.map((item) => {
+              {filteredPantryItems.map((item) => {
                 const CategoryIcon = item.category.toLowerCase() === 'dairy' ? Milk : Leaf
                 const reminder = remindersByItem.get(item.id)
 
