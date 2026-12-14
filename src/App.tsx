@@ -24,19 +24,26 @@ function getErrorMessage(error: unknown): string {
 }
 
 async function fetchDashboardData() {
-  const [pantryItems, equipment, notifications, recipes] = await Promise.all([
+  const [pantryItems, equipment, notificationFeed, recipes] = await Promise.all([
     pantryApi.listPantry(),
     pantryApi.listEquipment(),
-    pantryApi.listNotifications(),
+    pantryApi.listNotificationFeed(),
     pantryApi.listRecipes(),
   ])
-  return { pantryItems, equipment, notifications, recipes }
+  return {
+    pantryItems,
+    equipment,
+    notifications: notificationFeed.notifications,
+    today: notificationFeed.today,
+    recipes,
+  }
 }
 
 function App() {
   const [pantryItems, setPantryItems] = useState<PantryItem[]>([])
   const [equipment, setEquipment] = useState<EquipmentOption[]>([])
   const [notifications, setNotifications] = useState<ExpiryNotification[]>([])
+  const [today, setToday] = useState<string | undefined>(undefined)
   const [recipes, setRecipes] = useState<RecipeSuggestion[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingItem, setIsSavingItem] = useState(false)
@@ -52,6 +59,7 @@ function App() {
       setPantryItems(data.pantryItems)
       setEquipment(data.equipment)
       setNotifications(data.notifications)
+      setToday(data.today)
       setRecipes(data.recipes)
       setPageError('')
     } catch (error: unknown) {
@@ -69,6 +77,7 @@ function App() {
         setPantryItems(data.pantryItems)
         setEquipment(data.equipment)
         setNotifications(data.notifications)
+        setToday(data.today)
         setRecipes(data.recipes)
       })
       .catch((error: unknown) => {
@@ -165,6 +174,7 @@ function App() {
           pantryItems={pantryItems}
           equipment={equipment}
           notifications={notifications}
+          today={today}
           recipes={recipes}
           isLoading={isLoading}
           isSavingEquipment={isSavingEquipment}

@@ -75,6 +75,10 @@ export const pantryApi = {
     return result.notifications
   },
 
+  async listNotificationFeed(): Promise<{ notifications: ExpiryNotification[]; today: string }> {
+    return await request<{ notifications: ExpiryNotification[]; today: string }>('/api/notifications')
+  },
+
   async listRecipes(): Promise<RecipeSuggestion[]> {
     const result = await request<{ recipes: RecipeSuggestion[] }>('/api/recipes')
     return result.recipes

@@ -37,7 +37,7 @@ In a second terminal, start the pantry API:
 npm run dev:api
 ```
 
-The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatouille.sqlite` by default; set `DATABASE_PATH` to use another location. The API binds to `127.0.0.1` by default and has no authentication, so keep it private.
+The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatouille.sqlite` by default; set `DATABASE_PATH` to use another location. Expiry and use-by comparisons use the server's local calendar date by default; set `CATATOUILLE_TIMEZONE` to an IANA timezone name (such as `America/New_York` or `UTC`) to override it. The API binds to `127.0.0.1` by default and has no authentication, so keep it private.
 
 Run the production builds, API tests, and lint with:
 

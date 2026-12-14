@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { ZodError } from 'zod'
-import { getExpiryNotifications, getRecipeSuggestions } from './services.js'
+import { getCalendarToday, getExpiryNotifications, getRecipeSuggestions } from './services.js'
 import {
   createPantryItemSchema,
   updateEquipmentSchema,
@@ -128,14 +128,19 @@ async function handleRequest(
   }
 
   if (url.pathname === '/api/notifications' && request.method === 'GET') {
-    sendJson(response, 200, { notifications: getExpiryNotifications(store.list()) })
+    const today = getCalendarToday()
+    sendJson(response, 200, {
+      notifications: getExpiryNotifications(store.list(), today),
+      today,
+    })
     return
   }
 
   if (url.pathname === '/api/recipes' && request.method === 'GET') {
+    const today = getCalendarToday()
     const equipment = store.listEquipment().filter((tool) => tool.enabled).map((tool) => tool.name)
     sendJson(response, 200, {
-      recipes: getRecipeSuggestions(store.list(), equipment),
+      recipes: getRecipeSuggestions(store.list(), equipment, today),
     })
     return
   }
