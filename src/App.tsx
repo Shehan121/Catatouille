@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CookingPot, LayoutDashboard, Refrigerator, Settings } from 'lucide-react'
+import { CookingPot, Heart, LayoutDashboard, Refrigerator, Settings } from 'lucide-react'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
 import { pantryApi } from './lib/api'
@@ -9,6 +9,7 @@ import type {
   PantryItem,
   PantryItemDraft,
   RecipeSuggestion,
+  SavedRecipe,
 } from './types'
 import './App.css'
 
@@ -16,6 +17,7 @@ const navigation = [
   { label: 'Overview', href: '#overview', icon: LayoutDashboard },
   { label: 'Pantry', href: '#pantry', icon: Refrigerator },
   { label: 'Recipes', href: '#recipes', icon: CookingPot },
+  { label: 'Saved', href: '#saved', icon: Heart },
   { label: 'Equipment', href: '#kitchen', icon: Settings },
 ]
 
@@ -24,13 +26,14 @@ function getErrorMessage(error: unknown): string {
 }
 
 async function fetchDashboardData() {
-  const [pantryItems, equipment, notifications, recipes] = await Promise.all([
+  const [pantryItems, equipment, notifications, recipes, favorites] = await Promise.all([
     pantryApi.listPantry(),
     pantryApi.listEquipment(),
     pantryApi.listNotifications(),
     pantryApi.listRecipes(),
+    pantryApi.listFavorites(),
   ])
-  return { pantryItems, equipment, notifications, recipes }
+  return { pantryItems, equipment, notifications, recipes, favorites }
 }
 
 function App() {
@@ -38,9 +41,11 @@ function App() {
   const [equipment, setEquipment] = useState<EquipmentOption[]>([])
   const [notifications, setNotifications] = useState<ExpiryNotification[]>([])
   const [recipes, setRecipes] = useState<RecipeSuggestion[]>([])
+  const [favorites, setFavorites] = useState<SavedRecipe[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingItem, setIsSavingItem] = useState(false)
   const [isSavingEquipment, setIsSavingEquipment] = useState(false)
+  const [isSavingFavorite, setIsSavingFavorite] = useState(false)
   const [pageError, setPageError] = useState('')
   const [formError, setFormError] = useState('')
   const [notice, setNotice] = useState('')
@@ -53,6 +58,7 @@ function App() {
       setEquipment(data.equipment)
       setNotifications(data.notifications)
       setRecipes(data.recipes)
+      setFavorites(data.favorites)
       setPageError('')
     } catch (error: unknown) {
       setPageError(getErrorMessage(error))
@@ -70,6 +76,7 @@ function App() {
         setEquipment(data.equipment)
         setNotifications(data.notifications)
         setRecipes(data.recipes)
+        setFavorites(data.favorites)
       })
       .catch((error: unknown) => {
         if (active) setPageError(getErrorMessage(error))
@@ -115,6 +122,24 @@ function App() {
     }
   }
 
+  async function toggleFavorite(recipeId: string, shouldSave: boolean) {
+    setIsSavingFavorite(true)
+    try {
+      if (shouldSave) {
+        await pantryApi.saveFavorite(recipeId)
+        setNotice('Recipe saved')
+      } else {
+        await pantryApi.removeFavorite(recipeId)
+        setNotice('Recipe removed from saved')
+      }
+      setFavorites(await pantryApi.listFavorites())
+    } catch (error: unknown) {
+      setPageError(getErrorMessage(error))
+    } finally {
+      setIsSavingFavorite(false)
+    }
+  }
+
   async function saveEquipment(names: string[]) {
     setIsSavingEquipment(true)
     try {
@@ -148,6 +173,7 @@ function App() {
               <Icon size={17} strokeWidth={1.7} aria-hidden="true" />
               <span>{label}</span>
               {label === 'Pantry' && <span className="nav-count">{pantryItems.length}</span>}
+              {label === 'Saved' && <span className="nav-count">{favorites.length}</span>}
             </a>
           ))}
         </nav>
@@ -166,8 +192,10 @@ function App() {
           equipment={equipment}
           notifications={notifications}
           recipes={recipes}
+          favorites={favorites}
           isLoading={isLoading}
           isSavingEquipment={isSavingEquipment}
+          isSavingFavorite={isSavingFavorite}
           error={pageError}
           onAddItem={() => {
             setFormError('')
@@ -178,6 +206,7 @@ function App() {
             setEditingItem(item)
           }}
           onDeleteItem={(item) => void deleteItem(item)}
+          onToggleFavorite={(recipeId, shouldSave) => void toggleFavorite(recipeId, shouldSave)}
           onSaveEquipment={(names) => void saveEquipment(names)}
           onRetry={() => void refreshDashboard()}
         />

@@ -9,6 +9,16 @@ export type ExpiryNotification = {
   message: string
 }
 
+export type SavedRecipe = {
+  recipeId: string
+  savedAt: string
+  available: boolean
+  name: string | null
+  description: string | null
+  minutes: number | null
+  estimatedCaloriesPerServing: number | null
+}
+
 export type RecipeSuggestion = {
   id: string
   name: string
@@ -24,6 +34,24 @@ function daysBetween(date: string, today: string): number {
   const dateMilliseconds = Date.parse(`${date}T00:00:00.000Z`)
   const todayMilliseconds = Date.parse(`${today}T00:00:00.000Z`)
   return Math.round((dateMilliseconds - todayMilliseconds) / 86_400_000)
+}
+
+export function getSavedRecipes(
+  favorites: Array<{ recipeId: string; savedAt: string }>,
+): SavedRecipe[] {
+  return favorites.map((favorite) => {
+    const template = recipeCatalog.find((recipe) => recipe.id === favorite.recipeId)
+
+    return {
+      recipeId: favorite.recipeId,
+      savedAt: favorite.savedAt,
+      available: template !== undefined,
+      name: template?.name ?? null,
+      description: template?.description ?? null,
+      minutes: template?.minutes ?? null,
+      estimatedCaloriesPerServing: template?.estimatedCaloriesPerServing ?? null,
+    }
+  })
 }
 
 export function getExpiryNotifications(

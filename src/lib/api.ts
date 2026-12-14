@@ -4,6 +4,7 @@ import type {
   PantryItem,
   PantryItemDraft,
   RecipeSuggestion,
+  SavedRecipe,
 } from '../types'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -78,5 +79,22 @@ export const pantryApi = {
   async listRecipes(): Promise<RecipeSuggestion[]> {
     const result = await request<{ recipes: RecipeSuggestion[] }>('/api/recipes')
     return result.recipes
+  },
+
+  async listFavorites(): Promise<SavedRecipe[]> {
+    const result = await request<{ favorites: SavedRecipe[] }>('/api/favorites')
+    return result.favorites
+  },
+
+  async saveFavorite(recipeId: string): Promise<SavedRecipe> {
+    const result = await request<{ favorite: SavedRecipe }>(
+      `/api/favorites/${encodeURIComponent(recipeId)}`,
+      { method: 'PUT' },
+    )
+    return result.favorite
+  },
+
+  async removeFavorite(recipeId: string): Promise<void> {
+    await request<void>(`/api/favorites/${encodeURIComponent(recipeId)}`, { method: 'DELETE' })
   },
 }

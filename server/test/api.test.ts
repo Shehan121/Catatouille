@@ -114,3 +114,86 @@ test('pantry API validates and supports item CRUD', async () => {
     database.close()
   }
 })
+
+async function startTestServer(database: DatabaseSync) {
+  const store = new PantryStore(database)
+  const server = createApiServer(store)
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    server.close()
+    throw new Error('Test API did not bind to a TCP port')
+  }
+
+  return { server, store, baseUrl: `http://127.0.0.1:${address.port}` }
+}
+
+test('favorite recipes can be saved, listed, unsaved, and survive a restart', async () => {
+  const database = new DatabaseSync(':memory:')
+  const { server, store, baseUrl } = await startTestServer(database)
+
+  try {
+    const initialState = await fetch(`${baseUrl}/api/favorites`)
+    assert.equal(initialState.status, 200)
+    assert.deepEqual(await initialState.json(), { favorites: [] })
+
+    const saveResponse = await fetch(`${baseUrl}/api/favorites/green-goddess-bowl`, { method: 'PUT' })
+    assert.equal(saveResponse.status, 200)
+    const savedBody = await saveResponse.json() as {
+      favorite: { recipeId: string; available: boolean; name: string | null; savedAt: string }
+    }
+    assert.equal(savedBody.favorite.recipeId, 'green-goddess-bowl')
+    assert.equal(savedBody.favorite.available, true)
+    assert.equal(savedBody.favorite.name, 'Green goddess bowl')
+    assert.ok(savedBody.favorite.savedAt)
+
+    const repeatSave = await fetch(`${baseUrl}/api/favorites/green-goddess-bowl`, { method: 'PUT' })
+    assert.equal(repeatSave.status, 200)
+    const repeatedBody = await repeatSave.json() as { favorite: { savedAt: string } }
+    assert.equal(repeatedBody.favorite.savedAt, savedBody.favorite.savedAt)
+
+    const unknownRecipe = await fetch(`${baseUrl}/api/favorites/not-a-recipe`, { method: 'PUT' })
+    assert.equal(unknownRecipe.status, 404)
+
+    store.saveFavorite('retired-recipe')
+
+    const restartedStore = new PantryStore(database)
+    assert.deepEqual(
+      restartedStore.listFavorites().map((favorite) => favorite.recipeId).sort(),
+      ['green-goddess-bowl', 'retired-recipe'],
+    )
+
+    const listResponse = await fetch(`${baseUrl}/api/favorites`)
+    assert.equal(listResponse.status, 200)
+    const listBody = await listResponse.json() as {
+      favorites: Array<{ recipeId: string; available: boolean; name: string | null }>
+    }
+    assert.deepEqual(
+      listBody.favorites.map((favorite) => favorite.recipeId).sort(),
+      ['green-goddess-bowl', 'retired-recipe'],
+    )
+    const stale = listBody.favorites.find((favorite) => favorite.recipeId === 'retired-recipe')
+    assert.equal(stale?.available, false)
+    assert.equal(stale?.name, null)
+
+    const removeResponse = await fetch(`${baseUrl}/api/favorites/green-goddess-bowl`, { method: 'DELETE' })
+    assert.equal(removeResponse.status, 204)
+
+    const removingUnsaved = await fetch(`${baseUrl}/api/favorites/green-goddess-bowl`, { method: 'DELETE' })
+    assert.equal(removingUnsaved.status, 204)
+
+    const finalState = await fetch(`${baseUrl}/api/favorites`)
+    const finalBody = await finalState.json() as { favorites: Array<{ recipeId: string }> }
+    assert.deepEqual(finalBody.favorites.map((favorite) => favorite.recipeId), ['retired-recipe'])
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve())
+    })
+    database.close()
+  }
+})

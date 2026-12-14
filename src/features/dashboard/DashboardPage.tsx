@@ -1,10 +1,11 @@
-import { Bell, Clock3, Leaf, Milk, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Bell, Clock3, Heart, Leaf, Milk, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type {
   EquipmentOption,
   ExpiryNotification,
   PantryItem,
   RecipeSuggestion,
+  SavedRecipe,
 } from '../../types'
 import './dashboard.css'
 
@@ -13,12 +14,15 @@ type DashboardPageProps = {
   equipment: EquipmentOption[]
   notifications: ExpiryNotification[]
   recipes: RecipeSuggestion[]
+  favorites: SavedRecipe[]
   isLoading: boolean
   isSavingEquipment: boolean
+  isSavingFavorite: boolean
   error: string
   onAddItem: () => void
   onEditItem: (item: PantryItem) => void
   onDeleteItem: (item: PantryItem) => void
+  onToggleFavorite: (recipeId: string, shouldSave: boolean) => void
   onSaveEquipment: (names: string[]) => void
   onRetry: () => void
 }
@@ -40,16 +44,21 @@ export function DashboardPage({
   equipment,
   notifications,
   recipes,
+  favorites,
   isLoading,
   isSavingEquipment,
+  isSavingFavorite,
   error,
   onAddItem,
   onEditItem,
   onDeleteItem,
+  onToggleFavorite,
   onSaveEquipment,
   onRetry,
 }: DashboardPageProps) {
   const remindersByItem = new Map(notifications.map((reminder) => [reminder.itemId, reminder]))
+  const savedRecipeIds = new Set(favorites.map((favorite) => favorite.recipeId))
+  const suggestedRecipeIds = new Set(recipes.map((recipe) => recipe.id))
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [expiryState, setExpiryState] = useState('All')
@@ -326,7 +335,7 @@ export function DashboardPage({
         ) : (
           <div className="recipe-list">
             {recipes.map((recipe, index) => (
-              <article className="recipe-row" key={recipe.id}>
+              <article className="recipe-row" id={`recipe-${recipe.id}`} key={recipe.id}>
                 <span className="recipe-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                 <div className="recipe-copy">
                   <h3>{recipe.name}</h3>
@@ -348,12 +357,74 @@ export function DashboardPage({
                 <div className="recipe-meta">
                   <span><Clock3 size={15} strokeWidth={1.6} aria-hidden="true" /> {recipe.minutes} min</span>
                   <span>{recipe.estimatedCaloriesPerServing} kcal / serving*</span>
+                  <button
+                    className={`favorite-button${savedRecipeIds.has(recipe.id) ? ' is-saved' : ''}`}
+                    type="button"
+                    aria-pressed={savedRecipeIds.has(recipe.id)}
+                    disabled={isSavingFavorite}
+                    onClick={() => onToggleFavorite(recipe.id, !savedRecipeIds.has(recipe.id))}
+                  >
+                    <Heart
+                      size={14}
+                      strokeWidth={1.7}
+                      fill={savedRecipeIds.has(recipe.id) ? 'currentColor' : 'none'}
+                      aria-hidden="true"
+                    />
+                    {savedRecipeIds.has(recipe.id) ? 'Saved' : 'Save'}
+                  </button>
                 </div>
               </article>
             ))}
           </div>
         )}
         <p className="nutrition-note">*Calorie counts are estimates</p>
+      </section>
+
+      <section className="saved-section" id="saved" aria-labelledby="saved-heading">
+        <div className="section-heading">
+          <div>
+            <h2 id="saved-heading">Saved recipes</h2>
+            <p>Recipes kept for another day</p>
+          </div>
+          <span className="item-total">{favorites.length} saved</span>
+        </div>
+        {favorites.length === 0 ? (
+          <p className="empty-note">Save a recipe idea and it will stay here.</p>
+        ) : (
+          <ul className="saved-list">
+            {favorites.map((favorite) => {
+              const isSuggested = suggestedRecipeIds.has(favorite.recipeId)
+
+              return (
+                <li key={favorite.recipeId}>
+                  {favorite.available && favorite.name ? (
+                    <a href={isSuggested ? `#recipe-${favorite.recipeId}` : '#recipes'}>
+                      <strong>{favorite.name}</strong>
+                      <small>
+                        {isSuggested
+                          ? `${favorite.minutes} min · ${favorite.estimatedCaloriesPerServing} kcal / serving`
+                          : 'Not suggested by your current pantry'}
+                      </small>
+                    </a>
+                  ) : (
+                    <span className="saved-missing">
+                      <strong>{favorite.recipeId}</strong>
+                      <small>This recipe is no longer in the catalog</small>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isSavingFavorite}
+                    onClick={() => onToggleFavorite(favorite.recipeId, false)}
+                    aria-label={`Remove ${favorite.name ?? favorite.recipeId} from saved recipes`}
+                  >
+                    <Trash2 size={14} strokeWidth={1.7} aria-hidden="true" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </section>
     </main>
   )
