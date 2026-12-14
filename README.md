@@ -37,7 +37,7 @@ In a second terminal, start the pantry API:
 npm run dev:api
 ```
 
-The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatouille.sqlite` by default; set `DATABASE_PATH` to use another location. The API binds to `127.0.0.1` by default and has no authentication, so keep it private.
+The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatouille.sqlite` by default; set `DATABASE_PATH` to use another location. Schema changes are managed via versioned SQLite migrations (`PRAGMA user_version`); see [docs/migrations.md](docs/migrations.md) for how to add a migration. The API binds to `127.0.0.1` by default and has no authentication, so keep it private.
 
 Run the production builds, API tests, and lint with:
 
