@@ -61,6 +61,18 @@ test('pantry API validates and supports item CRUD', async () => {
     })
     assert.equal(invalidDate.status, 400)
 
+    const invalidCategory = await fetch(`${baseUrl}/api/pantry`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Spinach',
+        amount: '1 bag',
+        category: 'Unknown',
+        useBy: null,
+      }),
+    })
+    assert.equal(invalidCategory.status, 400)
+
     const malformedId = await fetch(`${baseUrl}/api/pantry/%`, { method: 'DELETE' })
     assert.equal(malformedId.status, 400)
 

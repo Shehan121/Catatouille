@@ -1,5 +1,6 @@
-import { Bell, Clock3, Leaf, Milk, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Bell, Clock3, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { getCategoryDisplay } from '../../lib/categories'
 import type {
   EquipmentOption,
   ExpiryNotification,
@@ -234,16 +235,21 @@ export function DashboardPage({
                 <span role="columnheader" aria-label="Actions" />
               </div>
               {filteredPantryItems.map((item) => {
-                const CategoryIcon = item.category.toLowerCase() === 'dairy' ? Milk : Leaf
+                const { Icon: CategoryIcon, iconName, name: categoryLabel } = getCategoryDisplay(item.category)
                 const reminder = remindersByItem.get(item.id)
 
                 return (
                   <div className="pantry-row" role="row" key={item.id}>
                     <span className="ingredient-name" role="cell">
-                      <CategoryIcon size={17} strokeWidth={1.6} aria-hidden="true" />
+                      <CategoryIcon
+                        size={17}
+                        strokeWidth={1.6}
+                        aria-hidden="true"
+                        data-category-icon={iconName}
+                      />
                       <span>
                         <strong>{item.name}</strong>
-                        <small>{item.category}</small>
+                        <small>{categoryLabel}</small>
                       </span>
                     </span>
                     <span className="ingredient-amount" role="cell">{item.amount}</span>

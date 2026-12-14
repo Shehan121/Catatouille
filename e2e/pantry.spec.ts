@@ -69,6 +69,9 @@ test('pantry search, filters, sorting, and no-results state', async ({ page }) =
   await addItem('Milk', 'Dairy', dateInDays(2))
   await addItem('Apples', 'Produce', dateInDays(-1))
 
+  await expect(page.getByRole('row').filter({ hasText: 'Milk' }).locator('[data-category-icon="milk"]')).toHaveCount(1)
+  await expect(page.getByRole('row').filter({ hasText: 'Apples' }).locator('[data-category-icon="leaf"]')).toHaveCount(1)
+
   await page.getByRole('searchbox', { name: 'Search pantry items' }).fill('milk')
   await expect(page.getByRole('row').filter({ hasText: 'Milk' })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'Zucchini' })).toHaveCount(0)
