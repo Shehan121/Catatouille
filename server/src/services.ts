@@ -20,6 +20,36 @@ export type RecipeSuggestion = {
   estimatedCaloriesPerServing: number
 }
 
+export function resolveServerTimeZone(
+  configuredTimeZone: string | undefined = process.env.CATATOUILLE_TIMEZONE,
+): string | undefined {
+  const trimmed = configuredTimeZone?.trim()
+  return trimmed ? trimmed : undefined
+}
+
+/**
+ * Returns today's YYYY-MM-DD calendar date in a single timezone
+ * (server-local by default, or CATATOUILLE_TIMEZONE when set).
+ */
+export function getCalendarToday(
+  now: Date = new Date(),
+  timeZone: string | undefined = resolveServerTimeZone(),
+): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const year = parts.find((part) => part.type === 'year')?.value
+  const month = parts.find((part) => part.type === 'month')?.value
+  const day = parts.find((part) => part.type === 'day')?.value
+  if (!year || !month || !day) {
+    throw new Error('Unable to determine local calendar date')
+  }
+  return `${year}-${month}-${day}`
+}
+
 function daysBetween(date: string, today: string): number {
   const dateMilliseconds = Date.parse(`${date}T00:00:00.000Z`)
   const todayMilliseconds = Date.parse(`${today}T00:00:00.000Z`)
@@ -28,7 +58,7 @@ function daysBetween(date: string, today: string): number {
 
 export function getExpiryNotifications(
   items: PantryItem[],
-  today = new Date().toISOString().slice(0, 10),
+  today = getCalendarToday(),
 ): ExpiryNotification[] {
   return items
     .filter((item): item is PantryItem & { useBy: string } => item.useBy !== null)
@@ -56,7 +86,7 @@ export function getExpiryNotifications(
 export function getRecipeSuggestions(
   items: PantryItem[],
   selectedEquipment: EquipmentName[],
-  today = new Date().toISOString().slice(0, 10),
+  today = getCalendarToday(),
 ): RecipeSuggestion[] {
   const equipment = new Set(selectedEquipment)
 
