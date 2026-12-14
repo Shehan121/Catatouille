@@ -43,6 +43,9 @@ jobs:
       - name: Test API
         run: npm run test:api
 
+      - name: Test frontend components
+        run: npm run test:web
+
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 

@@ -45,6 +45,7 @@ Run the production builds, API tests, and lint with:
 npm run build
 npm run build:api
 npm run test:api
+npm run test:web
 npm run lint
 ```
 
