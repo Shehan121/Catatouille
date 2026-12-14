@@ -1,16 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { equipmentOptions, isEquipmentName, type EquipmentName } from './catalog.js'
+import { isPantryCategory, normalizeCategoryValue, type PantryCategory } from './categories.js'
 import type { CreatePantryItem, UpdatePantryItem } from './schemas.js'
 
 export type PantryItem = {
   id: string
   name: string
   amount: string
-  category: string
+  category: PantryCategory
   useBy: string | null
   createdAt: string
   updatedAt: string
+}
+
+export type CategoryMigrationReport = {
+  updatedCount: number
+  unmappedCategories: Array<{ id: string; originalCategory: string }>
 }
 
 export type KitchenEquipment = {
@@ -31,12 +37,16 @@ function mapPantryRow(row: Record<string, unknown>): PantryItem {
   if (useBy !== null && typeof useBy !== 'string') {
     throw new Error('Unexpected value for pantry field "useBy"')
   }
+  const category = readText(row, 'category')
+  if (!isPantryCategory(category)) {
+    throw new Error(`Unexpected category "${category}" in pantry database`)
+  }
 
   return {
     id: readText(row, 'id'),
     name: readText(row, 'name'),
     amount: readText(row, 'amount'),
-    category: readText(row, 'category'),
+    category,
     useBy,
     createdAt: readText(row, 'createdAt'),
     updatedAt: readText(row, 'updatedAt'),
@@ -54,6 +64,8 @@ const itemColumns = `
 `
 
 export class PantryStore {
+  readonly categoryMigrationReport: CategoryMigrationReport
+
   constructor(private readonly database: DatabaseSync) {
     this.database.exec(`
       CREATE TABLE IF NOT EXISTS pantry_items (
@@ -78,6 +90,59 @@ export class PantryStore {
       'INSERT OR IGNORE INTO kitchen_equipment (name, enabled) VALUES (?, 0)',
     )
     for (const name of equipmentOptions) insertEquipment.run(name)
+
+    this.categoryMigrationReport = this.migrateLegacyCategories()
+  }
+
+  private migrateLegacyCategories(): CategoryMigrationReport {
+    const rows = this.database.prepare('SELECT id, category FROM pantry_items').all()
+    const pendingUpdates: Array<{ id: string; originalCategory: string; nextCategory: PantryCategory; mapped: boolean }> = []
+
+    for (const row of rows) {
+      const id = readText(row, 'id')
+      const originalCategory = readText(row, 'category')
+      if (isPantryCategory(originalCategory)) continue
+
+      const normalized = normalizeCategoryValue(originalCategory)
+      pendingUpdates.push({
+        id,
+        originalCategory,
+        nextCategory: normalized.category,
+        mapped: normalized.mapped,
+      })
+    }
+
+    if (pendingUpdates.length === 0) {
+      return { updatedCount: 0, unmappedCategories: [] }
+    }
+
+    const unmappedCategories: Array<{ id: string; originalCategory: string }> = []
+    this.database.exec('BEGIN IMMEDIATE')
+    try {
+      const updateCategory = this.database.prepare('UPDATE pantry_items SET category = ? WHERE id = ?')
+      for (const update of pendingUpdates) {
+        updateCategory.run(update.nextCategory, update.id)
+        if (!update.mapped) {
+          unmappedCategories.push({ id: update.id, originalCategory: update.originalCategory })
+        }
+      }
+      this.database.exec('COMMIT')
+    } catch (error: unknown) {
+      this.database.exec('ROLLBACK')
+      throw error
+    }
+
+    if (unmappedCategories.length > 0) {
+      console.warn(
+        `Migrated ${unmappedCategories.length} pantry item(s) with unmapped categories to "Other":`,
+        unmappedCategories,
+      )
+    }
+
+    return {
+      updatedCount: pendingUpdates.length,
+      unmappedCategories,
+    }
   }
 
   list(): PantryItem[] {

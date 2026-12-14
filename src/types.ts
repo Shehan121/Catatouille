@@ -1,8 +1,10 @@
+import type { PantryCategory } from './lib/categories'
+
 export type PantryItem = {
   id: string
   name: string
   amount: string
-  category: string
+  category: PantryCategory
   useBy: string | null
   createdAt: string
   updatedAt: string
@@ -11,7 +13,7 @@ export type PantryItem = {
 export type PantryItemDraft = {
   name: string
   amount: string
-  category: string
+  category: PantryCategory
   useBy: string | null
 }
 
