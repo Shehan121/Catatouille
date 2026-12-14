@@ -1,0 +1,41 @@
+# Home-server stack: nginx serves the app and proxies /api to the pantry API.
+# The API has no authentication, so it is not published on any host port and the
+# web service is bound to 127.0.0.1 by default. Read docs/deployment.md before
+# changing that.
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    environment:
+      DATABASE_PATH: /data/catatouille.sqlite
+      API_HOST: 0.0.0.0
+      API_PORT: '3001'
+    volumes:
+      - catatouille-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    ports:
+      - '127.0.0.1:8080:80'
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  catatouille-data:

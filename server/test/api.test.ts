@@ -24,7 +24,14 @@ test('pantry API validates and supports item CRUD', async () => {
   try {
     const health = await fetch(`${baseUrl}/api/health`)
     assert.equal(health.status, 200)
-    assert.deepEqual(await health.json(), { status: 'ok' })
+    const healthBody = await health.json() as {
+      status: string
+      database: string
+      uptimeSeconds: number
+    }
+    assert.equal(healthBody.status, 'ok')
+    assert.equal(healthBody.database, 'ok')
+    assert.equal(typeof healthBody.uptimeSeconds, 'number')
 
     const equipmentResponse = await fetch(`${baseUrl}/api/equipment`)
     const equipmentBody = await equipmentResponse.json() as { equipment: Array<{ name: string; enabled: boolean }> }

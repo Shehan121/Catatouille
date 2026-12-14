@@ -88,7 +88,13 @@ async function handleRequest(
   const url = new URL(request.url ?? '/', 'http://localhost')
 
   if (request.method === 'GET' && url.pathname === '/api/health') {
-    sendJson(response, 200, { status: 'ok' })
+    // Used by container and systemd health checks, so it must fail when storage is unusable.
+    const databaseOk = store.isHealthy()
+    sendJson(response, databaseOk ? 200 : 503, {
+      status: databaseOk ? 'ok' : 'unavailable',
+      database: databaseOk ? 'ok' : 'error',
+      uptimeSeconds: Math.round(process.uptime()),
+    })
     return
   }
 
