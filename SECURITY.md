@@ -2,20 +2,20 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Catatouille is currently a local MVP without tagged releases. Only the latest state of the `main` branch receives security fixes.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+## Scope and Deployment Warning
+
+In its current form, Catatouille is designed strictly for local, single-household use:
+
+- The HTTP API binds to `127.0.0.1` by default and has **no authentication** or user accounts.
+- Pantry and kitchen equipment data is stored locally in a SQLite file (`data/catatouille.sqlite` by default).
+- **Do not expose the API beyond localhost** (for example on a LAN interface or the public internet) without adding authentication and transport security first.
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Please report security issues privately through GitHub's private security advisory form rather than opening a public issue:
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+- <https://github.com/Shehan121/Catatouille/security/advisories/new>
+
+Include steps to reproduce, the affected files or endpoints, and the potential impact. Maintainers aim to acknowledge reports within **3 business days** and will coordinate a fix and disclosure timeline once the issue is confirmed.
