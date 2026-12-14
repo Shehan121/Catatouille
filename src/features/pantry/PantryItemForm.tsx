@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { PantryItem, PantryItemDraft } from '../../types'
 
 type PantryItemFormProps = {
@@ -11,6 +11,15 @@ type PantryItemFormProps = {
 
 const categories = ['Produce', 'Dairy', 'Meat', 'Seafood', 'Bakery', 'Pantry', 'Other']
 
+const focusableSelector = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ')
+
 export function PantryItemForm({
   item,
   isSaving,
@@ -22,6 +31,55 @@ export function PantryItemForm({
   const [amount, setAmount] = useState(item?.amount ?? '')
   const [category, setCategory] = useState(item?.category ?? 'Produce')
   const [useBy, setUseBy] = useState(item?.useBy ?? '')
+  const dialogRef = useRef<HTMLElement>(null)
+  const onCloseRef = useRef(onClose)
+
+  // Keep the latest close handler without re-registering the dialog listeners on every render.
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+    const dialog = dialogRef.current
+
+    dialog?.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onCloseRef.current()
+        return
+      }
+
+      if (event.key !== 'Tab' || !dialog) return
+
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
+      if (focusable.length === 0) return
+
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      // Restore focus to the control that opened the dialog, not to the top of the page.
+      if (previouslyFocused?.isConnected) previouslyFocused.focus()
+    }
+    // The dialog manages its own lifetime; re-running this would steal focus on every save attempt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -30,7 +88,18 @@ export function PantryItemForm({
 
   return (
     <div className="modal-backdrop">
-      <section className="item-dialog" role="dialog" aria-modal="true" aria-labelledby="item-dialog-title">
+      <section
+        className="item-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="item-dialog-title"
+        aria-describedby="item-form-hint"
+        ref={dialogRef}
+      >
+        <p className="visually-hidden" id="item-form-hint">
+          Press Escape to close this form and return to your pantry.
+        </p>
+
         <div className="dialog-heading">
           <div>
             <p className="eyebrow">{item ? 'Pantry' : 'New pantry item'}</p>
@@ -43,10 +112,12 @@ export function PantryItemForm({
           <label>
             Item name
             <input
-              autoFocus
+              data-initial-focus
               required
               maxLength={120}
               value={name}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'item-form-error' : undefined}
               onChange={(event) => setName(event.target.value)}
               placeholder="Baby spinach"
             />
@@ -58,6 +129,8 @@ export function PantryItemForm({
                 required
                 maxLength={80}
                 value={amount}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? 'item-form-error' : undefined}
                 onChange={(event) => setAmount(event.target.value)}
                 placeholder="1 bag"
               />
@@ -74,7 +147,11 @@ export function PantryItemForm({
             <input type="date" value={useBy} onChange={(event) => setUseBy(event.target.value)} />
           </label>
 
-          {error && <p className="form-error" role="alert">{error}</p>}
+          {error && <p className="form-error" id="item-form-error" role="alert">{error}</p>}
+
+          <p className="visually-hidden" role="status">
+            {isSaving ? 'Saving pantry item' : ''}
+          </p>
 
           <div className="dialog-actions">
             <button className="secondary-button" type="button" onClick={onClose} disabled={isSaving}>Cancel</button>

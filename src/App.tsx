@@ -130,6 +130,8 @@ function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#overview">Skip to main content</a>
+
       <aside className="sidebar">
         <a className="brand" href="#overview" aria-label="Catatouille home">
           <CookingPot size={20} strokeWidth={1.7} aria-hidden="true" />
