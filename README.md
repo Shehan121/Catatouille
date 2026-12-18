@@ -92,6 +92,11 @@ The `main` branch is protected: changes must be submitted through a pull request
 
 See the roadmap and background in the project issues as implementation decisions are made.
 
+## Contributors
+
+- [Shehan](https://github.com/Shehan121)
+- [Bihandu De Silva](https://github.com/Bihandu-De-Silva)
+
 ## License
 
 Released under the [MIT License](LICENSE).
