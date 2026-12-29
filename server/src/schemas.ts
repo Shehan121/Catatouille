@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { equipmentOptions } from './catalog.js'
+import { categoryNames } from './categories.js'
 
 function isValidUseByDate(value: string): boolean {
   const date = new Date(`${value}T00:00:00.000Z`)
@@ -15,7 +16,7 @@ const useByDate = z
 const pantryItemFields = {
   name: z.string().trim().min(1).max(120),
   amount: z.string().trim().min(1).max(80),
-  category: z.string().trim().min(1).max(40),
+  category: z.string().trim().pipe(z.enum(categoryNames)),
   useBy: useByDate,
 }
 
