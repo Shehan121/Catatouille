@@ -21,6 +21,7 @@ type DashboardPageProps = {
   pantryItems: PantryItem[]
   equipment: EquipmentOption[]
   notifications: ExpiryNotification[]
+  today?: string
   leadDays: number
   notificationState: NotificationState
   recipes: RecipeSuggestion[]
@@ -52,22 +53,40 @@ type DashboardPageProps = {
   children?: ReactNode
 }
 
+function getLocalCalendarToday(): string {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function daysBetween(date: string, today: string): number {
+  const dateMilliseconds = Date.parse(`${date}T00:00:00.000Z`)
+  const todayMilliseconds = Date.parse(`${today}T00:00:00.000Z`)
+  return Math.round((dateMilliseconds - todayMilliseconds) / 86_400_000)
+}
+
+function parseCalendarDate(value: string): Date {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
 function formatUseBy(item: PantryItem, reminder?: ExpiryNotification): string {
   if (reminder) return reminder.message
   if (!item.useBy) return 'No date'
 
-  const date = new Date(`${item.useBy}T00:00:00.000Z`)
   return `Use by ${new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
-    timeZone: 'UTC',
-  }).format(date)}`
+  }).format(parseCalendarDate(item.useBy))}`
 }
 
 export function DashboardPage({
   pantryItems,
   equipment,
   notifications,
+  today,
   leadDays,
   notificationState,
   recipes,
@@ -98,6 +117,8 @@ export function DashboardPage({
   children,
 }: DashboardPageProps) {
   const remindersByItem = new Map(notifications.map((reminder) => [reminder.itemId, reminder]))
+  const [fallbackToday] = useState(getLocalCalendarToday)
+  const referenceToday = today ?? fallbackToday
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [expiryState, setExpiryState] = useState('All')
@@ -109,9 +130,6 @@ export function DashboardPage({
   )
 
   const filteredPantryItems = useMemo(() => {
-    const today = new Date()
-    today.setUTCHours(0, 0, 0, 0)
-
     const filtered = pantryItems.filter((item) => {
       if (search && !item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) {
         return false
@@ -122,8 +140,7 @@ export function DashboardPage({
         if (!item.useBy) {
           if (expiryState !== 'No date') return false
         } else {
-          const useBy = new Date(`${item.useBy}T00:00:00.000Z`)
-          const daysUntilUseBy = Math.floor((useBy.getTime() - today.getTime()) / 86_400_000)
+          const daysUntilUseBy = daysBetween(item.useBy, referenceToday)
           if (expiryState === 'Expired' && daysUntilUseBy >= 0) return false
           if (expiryState === 'Due soon' && (daysUntilUseBy < 0 || daysUntilUseBy > leadDays)) return false
           if (expiryState === 'Later' && daysUntilUseBy <= leadDays) return false
@@ -138,7 +155,7 @@ export function DashboardPage({
       if (!right.useBy) return -1
       return left.useBy.localeCompare(right.useBy) || left.name.localeCompare(right.name)
     })
-  }, [category, expiryState, leadDays, pantryItems, search, sortBy])
+  }, [category, expiryState, leadDays, pantryItems, referenceToday, search, sortBy])
 
   // Only what is on screen counts, so a filter can never hide an item that is about to change.
   const selectedItems = filteredPantryItems.filter((item) => selectedIds.has(item.id))

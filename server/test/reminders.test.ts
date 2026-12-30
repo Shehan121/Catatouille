@@ -6,7 +6,7 @@ import {
   recordDelivered,
   selectUndelivered,
 } from '../../src/lib/reminderNotifications.js'
-import { getExpiryNotifications, type ExpiryNotification } from '../src/services.js'
+import { getCalendarToday, getExpiryNotifications, type ExpiryNotification } from '../src/services.js'
 import { PantryStore } from '../src/store.js'
 import { withApi } from './helpers.js'
 
@@ -16,7 +16,7 @@ function reminder(itemId: string, useBy: string): ExpiryNotification {
 
 test('reminder lead time is validated and changes which items are listed', async () => {
   await withApi(async ({ store, send }) => {
-    const inFiveDays = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
+    const inFiveDays = getCalendarToday(new Date(Date.now() + 5 * 86_400_000))
     store.create({ name: 'Milk', amount: '1 L', category: 'Dairy', useBy: inFiveDays })
     store.create({ name: 'Rice', amount: '1 kg', category: 'Pantry', useBy: null })
 

@@ -32,6 +32,36 @@ export type RecipeSuggestion = {
   estimatedCaloriesPerServing: number
 }
 
+export function resolveServerTimeZone(
+  configuredTimeZone: string | undefined = process.env.CATATOUILLE_TIMEZONE,
+): string | undefined {
+  const trimmed = configuredTimeZone?.trim()
+  return trimmed ? trimmed : undefined
+}
+
+/**
+ * Returns today's YYYY-MM-DD calendar date in a single timezone
+ * (server-local by default, or CATATOUILLE_TIMEZONE when set).
+ */
+export function getCalendarToday(
+  now: Date = new Date(),
+  timeZone: string | undefined = resolveServerTimeZone(),
+): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const year = parts.find((part) => part.type === 'year')?.value
+  const month = parts.find((part) => part.type === 'month')?.value
+  const day = parts.find((part) => part.type === 'day')?.value
+  if (!year || !month || !day) {
+    throw new Error('Unable to determine local calendar date')
+  }
+  return `${year}-${month}-${day}`
+}
+
 const irregularSingulars: Record<string, string> = {
   calves: 'calf',
   halves: 'half',
@@ -192,7 +222,7 @@ function matchRecipeIngredients(
 
 /** Shopping list needs for the recipe ingredients that no pantry item covers. */
 export function getMissingIngredients(recipe: RecipeTemplate, items: PantryItem[]): RecipeIngredient[] {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = getCalendarToday()
   const matches = matchRecipeIngredients(recipe.ingredients, sortItemsByUrgency(items, today))
   return recipe.ingredients.filter((_, index) => matches[index] === undefined)
 }
@@ -205,7 +235,7 @@ function daysBetween(date: string, today: string): number {
 
 export function getExpiryNotifications(
   items: PantryItem[],
-  today = new Date().toISOString().slice(0, 10),
+  today = getCalendarToday(),
   leadDays = defaultReminderLeadDays,
 ): ExpiryNotification[] {
   return items
@@ -245,7 +275,7 @@ function getUrgency(item: PantryItem, today: string): number {
 export function getRecipeSuggestions(
   items: PantryItem[],
   selectedEquipment: EquipmentName[],
-  today = new Date().toISOString().slice(0, 10),
+  today = getCalendarToday(),
   catalog: RecipeTemplate[] = recipeCatalog,
 ): RecipeSuggestion[] {
   const equipment = new Set(selectedEquipment)

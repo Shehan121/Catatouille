@@ -171,9 +171,8 @@ export const pantryApi = {
     })
   },
 
-  async listNotifications(): Promise<ExpiryNotification[]> {
-    const result = await request<{ notifications: ExpiryNotification[] }>('/api/notifications')
-    return result.notifications
+  async listNotificationFeed(): Promise<{ notifications: ExpiryNotification[]; today: string }> {
+    return await request<{ notifications: ExpiryNotification[]; today: string }>('/api/notifications')
   },
 
   async getReminderSettings(): Promise<ReminderSettings> {
