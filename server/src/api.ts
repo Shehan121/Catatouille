@@ -3,12 +3,16 @@ import { ZodError } from 'zod'
 import { getExpiryNotifications, getRecipeSuggestions } from './services.js'
 import {
   createPantryItemSchema,
+  pantryExportFormat,
+  pantryExportVersion,
+  pantryImportSchema,
   updateEquipmentSchema,
   updatePantryItemSchema,
 } from './schemas.js'
-import { PantryStore } from './store.js'
+import { duplicateModes, PantryStore } from './store.js'
 
 const maxBodyBytes = 16_384
+const maxImportBytes = 2 * 1024 * 1024
 
 class RequestError extends Error {
   constructor(
@@ -44,7 +48,10 @@ function sendValidationError(response: ServerResponse, error: ZodError, message:
   })
 }
 
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+async function readJsonBody(
+  request: IncomingMessage,
+  maxBytes = maxBodyBytes,
+): Promise<unknown> {
   const contentType = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase()
   if (contentType !== 'application/json') {
     throw new RequestError('Content-Type must be application/json', 415)
@@ -56,11 +63,12 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     bodySize += buffer.length
-    if (bodySize > maxBodyBytes) {
-      throw new RequestError('Request body is too large', 413)
-    }
-    chunks.push(buffer)
+    // Keep draining without storing: leaving the loop early would destroy the
+    // socket before the client could read the 413 response.
+    if (bodySize > maxBytes) chunks.length = 0
+    else chunks.push(buffer)
   }
+  if (bodySize > maxBytes) throw new RequestError('Request body is too large', 413)
 
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
@@ -124,6 +132,52 @@ async function handleRequest(
     }
 
     sendJson(response, 200, { equipment: store.setEquipment(result.data.equipment) })
+    return
+  }
+
+  if (url.pathname === '/api/export' && request.method === 'GET') {
+    const exportedAt = new Date().toISOString()
+    sendJson(response, 200, {
+      format: pantryExportFormat,
+      version: pantryExportVersion,
+      exportedAt,
+      items: store.list().map(({ name, amount, category, useBy }) => ({
+        name,
+        amount,
+        category,
+        useBy,
+      })),
+      equipment: store.listEquipment().filter((tool) => tool.enabled).map((tool) => tool.name),
+    }, {
+      'content-disposition': `attachment; filename="catatouille-pantry-${exportedAt.slice(0, 10)}.json"`,
+    })
+    return
+  }
+
+  if (url.pathname === '/api/import' && request.method === 'POST') {
+    const requestedMode = url.searchParams.get('duplicates') ?? 'report'
+    const mode = duplicateModes.find((option) => option === requestedMode)
+    if (!mode) throw new RequestError('duplicates must be report, skip or keep', 400)
+
+    const body = await readJsonBody(request, maxImportBytes)
+    const result = pantryImportSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'The file has invalid entries. Nothing was imported')
+      return
+    }
+
+    const outcome = store.importPantry(result.data, mode)
+    if (outcome.status === 'duplicates') {
+      sendJson(response, 409, {
+        error: 'The file contains duplicate items. Nothing was imported',
+        duplicates: outcome.duplicates,
+      })
+      return
+    }
+    sendJson(response, 200, {
+      importedCount: outcome.importedCount,
+      skippedCount: outcome.skippedCount,
+    })
     return
   }
 

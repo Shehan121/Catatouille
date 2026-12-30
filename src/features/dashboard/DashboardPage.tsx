@@ -1,5 +1,5 @@
 import { Bell, Clock3, Pencil, Plus, Search, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { getCategoryDisplay } from '../../lib/categories'
 import type {
   EquipmentOption,
@@ -22,6 +22,7 @@ type DashboardPageProps = {
   onDeleteItem: (item: PantryItem) => void
   onSaveEquipment: (names: string[]) => void
   onRetry: () => void
+  children?: ReactNode
 }
 
 function formatUseBy(item: PantryItem, reminder?: ExpiryNotification): string {
@@ -49,6 +50,7 @@ export function DashboardPage({
   onDeleteItem,
   onSaveEquipment,
   onRetry,
+  children,
 }: DashboardPageProps) {
   const remindersByItem = new Map(notifications.map((reminder) => [reminder.itemId, reminder]))
   const [search, setSearch] = useState('')
@@ -361,6 +363,8 @@ export function DashboardPage({
         )}
         <p className="nutrition-note">*Calorie counts are estimates</p>
       </section>
+
+      {children}
     </main>
   )
 }

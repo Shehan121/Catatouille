@@ -35,5 +35,18 @@ export const updateEquipmentSchema = z.object({
     .refine((names) => new Set(names).size === names.length, 'Equipment names must be unique'),
 }).strict()
 
+export const pantryExportFormat = 'catatouille-pantry'
+export const pantryExportVersion = 1
+export const maxImportItems = 5_000
+
+export const pantryImportSchema = z.object({
+  format: z.literal(pantryExportFormat, 'This is not a Catatouille pantry export'),
+  version: z.literal(pantryExportVersion, `Only export version ${pantryExportVersion} is supported`),
+  exportedAt: z.string().optional(),
+  items: z.array(createPantryItemSchema).max(maxImportItems),
+  equipment: updateEquipmentSchema.shape.equipment,
+}).strict()
+
+export type PantryImport = z.infer<typeof pantryImportSchema>
 export type CreatePantryItem = z.infer<typeof createPantryItemSchema>
 export type UpdatePantryItem = z.infer<typeof updatePantryItemSchema>

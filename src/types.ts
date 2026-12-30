@@ -22,6 +22,27 @@ export type EquipmentOption = {
   enabled: boolean
 }
 
+export type PantryExport = {
+  format: string
+  version: number
+  exportedAt: string
+  items: PantryItemDraft[]
+  equipment: string[]
+}
+
+export type DuplicateMode = 'report' | 'skip' | 'keep'
+
+export type ImportDuplicate = {
+  row: number
+  name: string
+  reason: 'already-in-pantry' | 'repeated-in-file'
+}
+
+export type ImportSummary = {
+  importedCount: number
+  skippedCount: number
+}
+
 export type ExpiryNotification = {
   itemId: string
   itemName: string

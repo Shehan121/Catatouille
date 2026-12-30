@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { equipmentOptions, isEquipmentName, type EquipmentName } from './catalog.js'
 import { isPantryCategory, normalizeCategoryValue, type PantryCategory } from './categories.js'
-import type { CreatePantryItem, UpdatePantryItem } from './schemas.js'
+import type { CreatePantryItem, PantryImport, UpdatePantryItem } from './schemas.js'
 
 export type PantryItem = {
   id: string
@@ -22,6 +22,28 @@ export type CategoryMigrationReport = {
 export type KitchenEquipment = {
   name: EquipmentName
   enabled: boolean
+}
+
+export const duplicateModes = ['report', 'skip', 'keep'] as const
+export type DuplicateMode = typeof duplicateModes[number]
+
+export type ImportDuplicate = {
+  row: number
+  name: string
+  reason: 'already-in-pantry' | 'repeated-in-file'
+}
+
+export type ImportResult =
+  | { status: 'duplicates'; duplicates: ImportDuplicate[] }
+  | { status: 'imported'; importedCount: number; skippedCount: number }
+
+function duplicateKey(item: CreatePantryItem): string {
+  return JSON.stringify([
+    item.name.toLowerCase(),
+    item.amount.toLowerCase(),
+    item.category,
+    item.useBy,
+  ])
 }
 
 function readText(row: Record<string, unknown>, field: string): string {
@@ -221,19 +243,61 @@ export class PantryStore {
   }
 
   setEquipment(enabledNames: EquipmentName[]): KitchenEquipment[] {
+    this.transaction(() => this.writeEquipment(enabledNames))
+    return this.listEquipment()
+  }
+
+  /**
+   * Adds every item and replaces the equipment settings, or writes nothing.
+   * In `report` mode any duplicate stops the import so the caller can decide.
+   */
+  importPantry(data: PantryImport, mode: DuplicateMode): ImportResult {
+    return this.transaction<ImportResult>(() => {
+      const inPantry = new Set(this.list().map(duplicateKey))
+      const inFile = new Set<string>()
+      const duplicates: ImportDuplicate[] = []
+      const uniqueItems: CreatePantryItem[] = []
+
+      data.items.forEach((item, index) => {
+        const key = duplicateKey(item)
+        if (inPantry.has(key)) {
+          duplicates.push({ row: index + 1, name: item.name, reason: 'already-in-pantry' })
+        } else if (inFile.has(key)) {
+          duplicates.push({ row: index + 1, name: item.name, reason: 'repeated-in-file' })
+        } else {
+          uniqueItems.push(item)
+        }
+        inFile.add(key)
+      })
+
+      if (mode === 'report' && duplicates.length > 0) return { status: 'duplicates', duplicates }
+
+      const items = mode === 'keep' ? data.items : uniqueItems
+      for (const item of items) this.create(item)
+      this.writeEquipment(data.equipment)
+      return {
+        status: 'imported',
+        importedCount: items.length,
+        skippedCount: data.items.length - items.length,
+      }
+    })
+  }
+
+  private writeEquipment(enabledNames: EquipmentName[]): void {
+    this.database.prepare('UPDATE kitchen_equipment SET enabled = 0').run()
+    const enable = this.database.prepare('UPDATE kitchen_equipment SET enabled = 1 WHERE name = ?')
+    for (const name of enabledNames) enable.run(name)
+  }
+
+  private transaction<T>(work: () => T): T {
     this.database.exec('BEGIN IMMEDIATE')
     try {
-      this.database.prepare('UPDATE kitchen_equipment SET enabled = 0').run()
-      const enable = this.database.prepare(
-        'UPDATE kitchen_equipment SET enabled = 1 WHERE name = ?',
-      )
-      for (const name of enabledNames) enable.run(name)
+      const result = work()
       this.database.exec('COMMIT')
+      return result
     } catch (error: unknown) {
       this.database.exec('ROLLBACK')
       throw error
     }
-
-    return this.listEquipment()
   }
 }

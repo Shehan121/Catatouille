@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CookingPot, LayoutDashboard, Refrigerator, Settings } from 'lucide-react'
 import { DashboardPage } from './features/dashboard/DashboardPage'
+import { PantryDataPanel } from './features/data/PantryDataPanel'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
 import { pantryApi } from './lib/api'
 import type {
@@ -180,7 +181,14 @@ function App() {
           onDeleteItem={(item) => void deleteItem(item)}
           onSaveEquipment={(names) => void saveEquipment(names)}
           onRetry={() => void refreshDashboard()}
-        />
+        >
+          <PantryDataPanel
+            onImported={(message) => {
+              setNotice(message)
+              void refreshDashboard()
+            }}
+          />
+        </DashboardPage>
         {editingItem !== undefined && (
           <PantryItemForm
             key={editingItem?.id ?? 'new'}

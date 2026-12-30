@@ -8,6 +8,11 @@ local API and database file.
 
 ## [Unreleased]
 
+### Added
+
+- Pantry export and validated, all-or-nothing import, with duplicates reported
+  before anything is written (#10).
+
 ### In review
 
 - Saved recipes with SQLite persistence: save and unsave ideas, a saved-recipes

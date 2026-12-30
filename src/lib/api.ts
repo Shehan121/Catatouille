@@ -1,10 +1,36 @@
 import type {
+  DuplicateMode,
   EquipmentOption,
   ExpiryNotification,
+  ImportDuplicate,
+  ImportSummary,
+  PantryExport,
   PantryItem,
   PantryItemDraft,
   RecipeSuggestion,
 } from '../types'
+
+export type FieldIssue = { field: string; message: string }
+
+type ErrorBody = {
+  error?: unknown
+  issues?: FieldIssue[]
+  duplicates?: ImportDuplicate[]
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly issues: FieldIssue[]
+  readonly duplicates: ImportDuplicate[]
+
+  constructor(message: string, status: number, body: ErrorBody = {}) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.issues = body.issues ?? []
+    this.duplicates = body.duplicates ?? []
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
@@ -16,15 +42,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const body = await response.text()
     let message = `Request failed with status ${response.status}`
+    let details: ErrorBody = {}
     if (body) {
       try {
-        const parsed = JSON.parse(body) as { error?: unknown }
+        const parsed = JSON.parse(body) as ErrorBody
+        details = parsed
         if (typeof parsed.error === 'string') message = parsed.error
       } catch (error: unknown) {
         if (!(error instanceof SyntaxError)) throw error
       }
     }
-    throw new Error(message)
+    throw new ApiError(message, response.status, details)
   }
 
   if (response.status === 204) return undefined as T
@@ -68,6 +96,17 @@ export const pantryApi = {
       body: JSON.stringify({ equipment }),
     })
     return result.equipment
+  },
+
+  async exportPantry(): Promise<PantryExport> {
+    return await request<PantryExport>('/api/export')
+  },
+
+  async importPantry(fileText: string, duplicates: DuplicateMode): Promise<ImportSummary> {
+    return await request<ImportSummary>(`/api/import?duplicates=${duplicates}`, {
+      method: 'POST',
+      body: fileText,
+    })
   },
 
   async listNotifications(): Promise<ExpiryNotification[]> {
