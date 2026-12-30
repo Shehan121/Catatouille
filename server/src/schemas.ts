@@ -61,6 +61,12 @@ export const updateReminderSettingsSchema = z.object({
   leadDays: z.number().int().min(0).max(maxReminderLeadDays),
 }).strict()
 
+export const addRecipeToShoppingListSchema = z.object({
+  recipeId: z.string().min(1).max(120),
+}).strict()
+
+export const updateShoppingItemSchema = z.object({ purchased: z.boolean() }).strict()
+
 export type CreatePantryItem = z.infer<typeof createPantryItemSchema>
 export type UpdatePantryItem = z.infer<typeof updatePantryItemSchema>
 export type ReminderSettings = z.infer<typeof updateReminderSettingsSchema>

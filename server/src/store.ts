@@ -11,6 +11,7 @@ import {
   type UpdatePantryItem,
 } from './schemas.js'
 import { defaultReminderLeadDays } from './services.js'
+import { ShoppingListStore } from './shoppingList.js'
 
 export type PantryItem = {
   id: string
@@ -139,6 +140,7 @@ const itemColumns = `
 
 export class PantryStore {
   readonly categoryMigrationReport: CategoryMigrationReport
+  readonly shoppingList: ShoppingListStore
 
   constructor(private readonly database: DatabaseSync) {
     this.database.exec(`
@@ -187,6 +189,7 @@ export class PantryStore {
     )
     for (const name of equipmentOptions) insertEquipment.run(name)
 
+    this.shoppingList = new ShoppingListStore(this.database)
     this.categoryMigrationReport = this.migrateLegacyCategories()
   }
 

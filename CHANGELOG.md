@@ -23,6 +23,8 @@ local API and database file.
 
 ### In review
 
+- Shopping list built from recipe ideas: adds what the pantry is missing, combines
+  the same ingredient across recipes, and keeps purchased items in SQLite (#22).
 - Fifteen recipes with quantities and servings, calories calculated from those
   quantities, and ranking that weighs pantry coverage against use-by dates. Food
   past its date no longer moves a recipe up (#6).

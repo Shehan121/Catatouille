@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CookingPot, LayoutDashboard, Refrigerator, Settings } from 'lucide-react'
+import { CookingPot, LayoutDashboard, Refrigerator, Settings, ShoppingBasket } from 'lucide-react'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { PantryDataPanel } from './features/data/PantryDataPanel'
 import { HistoryPanel } from './features/history/HistoryPanel'
@@ -13,12 +13,14 @@ import {
   getNotificationState,
 } from './lib/reminderNotifications'
 import type {
+  AddRecipeSummary,
   EquipmentOption,
   ExpiryNotification,
   HistoryEntry,
   PantryItem,
   PantryItemDraft,
   RecipeSuggestion,
+  ShoppingItem,
 } from './types'
 import './App.css'
 
@@ -26,6 +28,7 @@ const navigation = [
   { label: 'Overview', href: '#overview', icon: LayoutDashboard },
   { label: 'Pantry', href: '#pantry', icon: Refrigerator },
   { label: 'Recipes', href: '#recipes', icon: CookingPot },
+  { label: 'Shopping', href: '#shopping', icon: ShoppingBasket },
   { label: 'Equipment', href: '#kitchen', icon: Settings },
 ]
 
@@ -43,15 +46,35 @@ function getErrorMessage(error: unknown): string {
 }
 
 async function fetchDashboardData() {
-  const [pantryItems, equipment, notifications, reminderSettings, recipes, history] = await Promise.all([
+  const [
+    pantryItems,
+    equipment,
+    notifications,
+    reminderSettings,
+    recipes,
+    shoppingItems,
+    history,
+  ] = await Promise.all([
     pantryApi.listPantry(),
     pantryApi.listEquipment(),
     pantryApi.listNotifications(),
     pantryApi.getReminderSettings(),
     pantryApi.listRecipes(),
+    pantryApi.listShoppingItems(),
     pantryApi.listHistory(),
   ])
-  return { pantryItems, equipment, notifications, reminderSettings, recipes, history }
+  return { pantryItems, equipment, notifications, reminderSettings, recipes, shoppingItems, history }
+}
+
+function describeAddedRecipe({ added, combined, alreadyListed }: AddRecipeSummary): string {
+  if (added + combined > 0) {
+    const total = added + combined
+    const combinedNote = combined > 0 ? `, ${combined} combined with items already listed` : ''
+    return `${total} ${total === 1 ? 'ingredient' : 'ingredients'} added to your shopping list${combinedNote}`
+  }
+  return alreadyListed > 0
+    ? 'This recipe is already on your shopping list'
+    : 'Your pantry already has everything for this recipe'
 }
 
 function App() {
@@ -61,6 +84,8 @@ function App() {
   const [leadDays, setLeadDays] = useState(3)
   const [notificationState, setNotificationState] = useState(getNotificationState)
   const [recipes, setRecipes] = useState<RecipeSuggestion[]>([])
+  const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([])
+  const [isSavingShopping, setIsSavingShopping] = useState(false)
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingItem, setIsSavingItem] = useState(false)
@@ -90,6 +115,7 @@ function App() {
       setNotifications(data.notifications)
       setLeadDays(data.reminderSettings.leadDays)
       setRecipes(data.recipes)
+      setShoppingItems(data.shoppingItems)
       setHistory(data.history)
       setHasLoaded(true)
       setPageError(null)
@@ -264,6 +290,53 @@ function App() {
     })
   }
 
+  function changeShoppingList(failure: string, work: () => Promise<void>) {
+    return runOnce('shopping', async () => {
+      setIsSavingShopping(true)
+      try {
+        await work()
+      } catch (error: unknown) {
+        setPageError({
+          message: `${failure} ${getErrorMessage(error)}`,
+          retry: () => void changeShoppingList(failure, work),
+        })
+      } finally {
+        setIsSavingShopping(false)
+      }
+    })
+  }
+
+  function addRecipeToShoppingList(recipeId: string) {
+    return changeShoppingList('Your shopping list was not updated.', async () => {
+      const { items, summary } = await pantryApi.addRecipeToShoppingList(recipeId)
+      applyChange(describeAddedRecipe(summary), () => setShoppingItems(items))
+    })
+  }
+
+  function togglePurchased(item: ShoppingItem) {
+    return changeShoppingList(`${item.name} was not updated.`, async () => {
+      const items = await pantryApi.setShoppingItemPurchased(item.id, !item.purchased)
+      applyChange(
+        `${item.name} marked as ${item.purchased ? 'not purchased' : 'purchased'}`,
+        () => setShoppingItems(items),
+      )
+    })
+  }
+
+  function removeShoppingItem(item: ShoppingItem) {
+    return changeShoppingList(`${item.name} was not removed.`, async () => {
+      try {
+        await pantryApi.deleteShoppingItem(item.id)
+      } catch (error: unknown) {
+        // Already gone, for example when an earlier attempt worked but its answer was lost.
+        if (!(error instanceof ApiError && error.status === 404)) throw error
+      }
+      applyChange(`${item.name} removed from your shopping list`, () => {
+        setShoppingItems((items) => items.filter((other) => other.id !== item.id))
+      })
+    })
+  }
+
   function saveEquipment(names: string[]) {
     return runOnce('equipment', async () => {
       setIsSavingEquipment(true)
@@ -321,12 +394,14 @@ function App() {
           leadDays={leadDays}
           notificationState={notificationState}
           recipes={recipes}
+          shoppingItems={shoppingItems}
+          isSavingShopping={isSavingShopping}
           isLoading={isLoading}
           isSavingEquipment={isSavingEquipment}
           isSavingReminders={isSavingReminders}
           error={pageError?.message ?? ''}
           loadFailed={!hasLoaded && !isLoading}
-          isRetrying={isRefreshing || isSavingEquipment || isSavingReminders}
+          isRetrying={isRefreshing || isSavingEquipment || isSavingReminders || isSavingShopping}
           onAddItem={() => {
             setFormError('')
             setEditingItem(null)
@@ -342,6 +417,9 @@ function App() {
           onSaveEquipment={(names) => void saveEquipment(names)}
           onSaveLeadDays={(days) => void saveLeadDays(days)}
           onToggleNotifications={() => void toggleNotifications()}
+          onAddRecipeToList={(recipeId) => void addRecipeToShoppingList(recipeId)}
+          onTogglePurchased={(item) => void togglePurchased(item)}
+          onRemoveShoppingItem={(item) => void removeShoppingItem(item)}
           onRetry={() => pageError?.retry()}
         >
           <HistoryPanel

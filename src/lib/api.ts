@@ -1,4 +1,5 @@
 import type {
+  AddRecipeSummary,
   DuplicateMode,
   EquipmentOption,
   ExpiryNotification,
@@ -11,6 +12,7 @@ import type {
   PantryOutcome,
   RecipeSuggestion,
   ReminderSettings,
+  ShoppingItem,
 } from '../types'
 
 export type FieldIssue = { field: string; message: string }
@@ -176,6 +178,32 @@ export const pantryApi = {
       body: JSON.stringify(settings),
     })
     return result.settings
+  },
+
+  async listShoppingItems(): Promise<ShoppingItem[]> {
+    const result = await request<{ items: ShoppingItem[] }>('/api/shopping-list')
+    return result.items
+  },
+
+  async addRecipeToShoppingList(
+    recipeId: string,
+  ): Promise<{ items: ShoppingItem[]; summary: AddRecipeSummary }> {
+    return request('/api/shopping-list/recipes', {
+      method: 'POST',
+      body: JSON.stringify({ recipeId }),
+    })
+  },
+
+  async setShoppingItemPurchased(id: string, purchased: boolean): Promise<ShoppingItem[]> {
+    const result = await request<{ items: ShoppingItem[] }>(
+      `/api/shopping-list/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify({ purchased }) },
+    )
+    return result.items
+  },
+
+  async deleteShoppingItem(id: string): Promise<void> {
+    await request<void>(`/api/shopping-list/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
 
   async listRecipes(): Promise<RecipeSuggestion[]> {

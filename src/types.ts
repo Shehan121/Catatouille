@@ -67,6 +67,20 @@ export type ReminderSettings = {
   leadDays: number
 }
 
+export type ShoppingItem = {
+  id: string
+  name: string
+  amount: string
+  purchased: boolean
+  recipes: string[]
+}
+
+export type AddRecipeSummary = {
+  added: number
+  combined: number
+  alreadyListed: number
+}
+
 export type RecipeSuggestion = {
   id: string
   name: string

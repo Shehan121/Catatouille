@@ -7,9 +7,11 @@ import type {
   ExpiryNotification,
   PantryItem,
   RecipeSuggestion,
+  ShoppingItem,
 } from '../../types'
 import { ReminderSettingsForm } from '../reminders/ReminderSettingsForm'
 import { RecipeIngredients } from '../recipes/RecipeIngredients'
+import { ShoppingListPanel } from '../shopping/ShoppingListPanel'
 import './dashboard.css'
 
 type DashboardPageProps = {
@@ -19,6 +21,8 @@ type DashboardPageProps = {
   leadDays: number
   notificationState: NotificationState
   recipes: RecipeSuggestion[]
+  shoppingItems: ShoppingItem[]
+  isSavingShopping: boolean
   isLoading: boolean
   isSavingEquipment: boolean
   isSavingReminders: boolean
@@ -29,6 +33,9 @@ type DashboardPageProps = {
   onSaveEquipment: (names: string[]) => void
   onSaveLeadDays: (leadDays: number) => void
   onToggleNotifications: () => void
+  onAddRecipeToList: (recipeId: string) => void
+  onTogglePurchased: (item: ShoppingItem) => void
+  onRemoveShoppingItem: (item: ShoppingItem) => void
   onRetry: () => void
   loadFailed?: boolean
   isRetrying?: boolean
@@ -54,6 +61,8 @@ export function DashboardPage({
   leadDays,
   notificationState,
   recipes,
+  shoppingItems,
+  isSavingShopping,
   isLoading,
   isSavingEquipment,
   isSavingReminders,
@@ -64,6 +73,9 @@ export function DashboardPage({
   onSaveEquipment,
   onSaveLeadDays,
   onToggleNotifications,
+  onAddRecipeToList,
+  onTogglePurchased,
+  onRemoveShoppingItem,
   onRetry,
   loadFailed = false,
   isRetrying = false,
@@ -380,6 +392,17 @@ export function DashboardPage({
                       Equipment: {recipe.requiredEquipment.join(' · ')}
                     </span>
                   )}
+                  {recipe.missingIngredients.length > 0 && (
+                    <button
+                      className="secondary-button add-to-list"
+                      type="button"
+                      disabled={isSavingShopping}
+                      onClick={() => onAddRecipeToList(recipe.id)}
+                      aria-label={`Add missing ingredients for ${recipe.name} to shopping list`}
+                    >
+                      Add missing to list
+                    </button>
+                  )}
                 </div>
                 <div className="recipe-meta">
                   <span><Clock3 size={15} strokeWidth={1.6} aria-hidden="true" /> {recipe.minutes} min</span>
@@ -392,6 +415,15 @@ export function DashboardPage({
         )}
         <p className="nutrition-note">*Approximate, calculated from typical values for the listed quantities. Check that you have enough: pantry amounts are not compared with the recipe.</p>
       </section>
+
+      <ShoppingListPanel
+        items={shoppingItems}
+        isSaving={isSavingShopping}
+        isLoading={isLoading}
+        loadFailed={loadFailed}
+        onTogglePurchased={onTogglePurchased}
+        onRemove={onRemoveShoppingItem}
+      />
 
       {children}
     </main>

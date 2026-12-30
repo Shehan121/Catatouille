@@ -189,6 +189,13 @@ function matchRecipeIngredients(
   return matchedItemByIngredient
 }
 
+/** Shopping list needs for the recipe ingredients that no pantry item covers. */
+export function getMissingIngredients(recipe: RecipeTemplate, items: PantryItem[]): RecipeIngredient[] {
+  const today = new Date().toISOString().slice(0, 10)
+  const matches = matchRecipeIngredients(recipe.ingredients, sortItemsByUrgency(items, today))
+  return recipe.ingredients.filter((_, index) => matches[index] === undefined)
+}
+
 function daysBetween(date: string, today: string): number {
   const dateMilliseconds = Date.parse(`${date}T00:00:00.000Z`)
   const todayMilliseconds = Date.parse(`${today}T00:00:00.000Z`)

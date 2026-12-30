@@ -43,5 +43,5 @@ settings. It is all or nothing: every write happens in one transaction.
 ## What it is not
 
 The export is a portable copy, not a full backup. Item ids, timestamps, the
-food history and the reminder lead time are not included. To protect the whole database, back up the SQLite
+food history, the reminder lead time and the shopping list are not included. To protect the whole database, back up the SQLite
 file.

@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { ZodError } from 'zod'
-import { getExpiryNotifications, getRecipeSuggestions } from './services.js'
+import { recipeCatalog } from './catalog.js'
+import { getExpiryNotifications, getMissingIngredients, getRecipeSuggestions } from './services.js'
 import {
+  addRecipeToShoppingListSchema,
   createPantryItemSchema,
   pantryExportFormat,
   pantryExportVersion,
@@ -10,6 +12,7 @@ import {
   updateEquipmentSchema,
   updatePantryItemSchema,
   updateReminderSettingsSchema,
+  updateShoppingItemSchema,
 } from './schemas.js'
 import { duplicateModes, PantryStore } from './store.js'
 
@@ -79,12 +82,12 @@ async function readJsonBody(
   }
 }
 
-function decodeItemId(encodedId: string): string {
+function decodeItemId(encodedId: string, label = 'Pantry item'): string {
   try {
     return decodeURIComponent(encodedId)
   } catch (error: unknown) {
     if (error instanceof URIError) {
-      throw new RequestError('Pantry item id is invalid', 400)
+      throw new RequestError(`${label} id is invalid`, 400)
     }
     throw error
   }
@@ -238,6 +241,58 @@ async function handleRequest(
     } else {
       sendJson(response, recorded.status === 'recorded' ? 201 : 200, { entry: recorded.entry })
     }
+    return
+  }
+
+  if (url.pathname === '/api/shopping-list' && request.method === 'GET') {
+    sendJson(response, 200, { items: store.shoppingList.list() })
+    return
+  }
+
+  if (url.pathname === '/api/shopping-list/recipes' && request.method === 'POST') {
+    const body = await readJsonBody(request)
+    const result = addRecipeToShoppingListSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Invalid shopping list request')
+      return
+    }
+
+    const recipe = recipeCatalog.find(({ id }) => id === result.data.recipeId)
+    if (!recipe) {
+      sendJson(response, 404, { error: 'Recipe not found' })
+      return
+    }
+    // Compared with the pantry now, not with what the page showed when it loaded.
+    const summary = store.shoppingList.addRecipe(recipe, getMissingIngredients(recipe, store.list()))
+    sendJson(response, 200, { items: store.shoppingList.list(), summary })
+    return
+  }
+
+  const shoppingMatch = url.pathname.match(/^\/api\/shopping-list\/([^/]+)$/)
+  if (shoppingMatch && request.method === 'PATCH') {
+    const body = await readJsonBody(request)
+    const result = updateShoppingItemSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Invalid shopping list item')
+      return
+    }
+
+    const id = decodeItemId(shoppingMatch[1], 'Shopping list item')
+    if (!store.shoppingList.setPurchased(id, result.data.purchased)) {
+      sendJson(response, 404, { error: 'Shopping list item not found' })
+      return
+    }
+    sendJson(response, 200, { items: store.shoppingList.list() })
+    return
+  }
+
+  if (shoppingMatch && request.method === 'DELETE') {
+    if (!store.shoppingList.delete(decodeItemId(shoppingMatch[1], 'Shopping list item'))) {
+      sendJson(response, 404, { error: 'Shopping list item not found' })
+      return
+    }
+    response.writeHead(204)
+    response.end()
     return
   }
 
