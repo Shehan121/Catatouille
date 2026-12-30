@@ -46,8 +46,8 @@ test('pantry CRUD updates expiry reminders and equipment-based recipes', async (
   await oven.click()
   await expect(oven).toBeChecked()
   await expect(page.getByRole('heading', { name: 'Tomato and spinach toast' })).toBeVisible()
-  page.once('dialog', (confirmation) => confirmation.accept())
   await page.getByRole('button', { name: 'Remove Tomatoes ripe' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove without recording' }).click()
   await expect(page.getByRole('row').filter({ hasText: 'Tomatoes ripe' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Tomato and spinach toast' })).toHaveCount(0)
 })
@@ -68,6 +68,9 @@ test('pantry search, filters, sorting, and no-results state', async ({ page }) =
   await addItem('Zucchini', 'Produce', dateInDays(10))
   await addItem('Milk', 'Dairy', dateInDays(2))
   await addItem('Apples', 'Produce', dateInDays(-1))
+
+  await expect(page.getByRole('row').filter({ hasText: 'Milk' }).locator('[data-category-icon="milk"]')).toHaveCount(1)
+  await expect(page.getByRole('row').filter({ hasText: 'Apples' }).locator('[data-category-icon="leaf"]')).toHaveCount(1)
 
   await page.getByRole('searchbox', { name: 'Search pantry items' }).fill('milk')
   await expect(page.getByRole('row').filter({ hasText: 'Milk' })).toBeVisible()

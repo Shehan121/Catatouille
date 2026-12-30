@@ -15,14 +15,28 @@ function makeProps(overrides: Partial<ComponentProps<typeof DashboardPage>> = {}
     pantryItems: [],
     equipment: defaultEquipment,
     notifications: [],
+    leadDays: 3,
+    notificationState: 'off',
     recipes: [],
+    shoppingItems: [],
+    isSavingShopping: false,
     isLoading: false,
     isSavingEquipment: false,
+    isSavingReminders: false,
     error: '',
     onAddItem: vi.fn(),
     onEditItem: vi.fn(),
     onDeleteItem: vi.fn(),
+    selectedIds: new Set(),
+    onSelectionChange: vi.fn(),
+    onBulkEdit: vi.fn(),
     onSaveEquipment: vi.fn(),
+    onSaveLeadDays: vi.fn(),
+    onToggleNotifications: vi.fn(),
+    onAddRecipeToList: vi.fn(),
+    onTogglePurchased: vi.fn(),
+    onRemoveShoppingItem: vi.fn(),
+    onNotice: vi.fn(),
     onRetry: vi.fn(),
     ...overrides,
   }
@@ -44,7 +58,7 @@ function makeItem(overrides: Partial<PantryItem> = {}): PantryItem {
 describe('DashboardPage', () => {
   it('renders loading and empty pantry states', () => {
     const { rerender } = render(<DashboardPage {...makeProps({ isLoading: true })} />)
-    expect(screen.getByRole('status')).toHaveTextContent('Loading your pantry')
+    expect(screen.getByText('Loading your pantry')).toHaveRole('status')
 
     rerender(<DashboardPage {...makeProps({ isLoading: false, pantryItems: [] })} />)
     expect(screen.getByText('Your pantry is empty. Add an item to get started.')).toBeInTheDocument()
@@ -96,7 +110,7 @@ describe('DashboardPage', () => {
 
     expect(screen.getByRole('checkbox', { name: 'Oven' })).toBeDisabled()
     expect(screen.getByRole('checkbox', { name: 'Blender' })).toBeDisabled()
-    expect(screen.getByRole('status')).toHaveTextContent('Saving')
+    expect(screen.getByText('Saving')).toHaveRole('status')
 
     rerender(<DashboardPage {...makeProps({ isSavingEquipment: false, onSaveEquipment })} />)
 

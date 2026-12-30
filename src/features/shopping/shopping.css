@@ -1,0 +1,61 @@
+.shopping-section {
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.shopping-list {
+  margin: 16px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.shopping-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.shopping-list label {
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.shopping-list input {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.shopping-list strong {
+  font-weight: 500;
+}
+
+.shopping-amount {
+  color: var(--secondary);
+}
+
+.shopping-list small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.shopping-list .is-purchased strong,
+.shopping-list .is-purchased .shopping-amount {
+  color: var(--muted);
+  text-decoration: line-through;
+}
