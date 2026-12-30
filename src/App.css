@@ -234,6 +234,27 @@
   font-weight: 400;
 }
 
+.remove-dialog {
+  margin: auto;
+  color: var(--ink);
+}
+
+.remove-dialog::backdrop {
+  background: #22282066;
+}
+
+.remove-copy {
+  margin: 0 0 16px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+
+.remove-choices {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
 .form-error {
   margin: 0;
   color: #8d3f32;
@@ -296,7 +317,7 @@
   }
 
   .nav-link {
-    min-width: 64px;
+    min-width: 56px;
     min-height: 48px;
     flex-direction: column;
     justify-content: center;

@@ -1,14 +1,30 @@
-import { useEffect, useState } from 'react'
-import { CookingPot, LayoutDashboard, Refrigerator, Settings } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CookingPot, LayoutDashboard, Refrigerator, Settings, ShoppingBasket } from 'lucide-react'
 import { DashboardPage } from './features/dashboard/DashboardPage'
+import { PantryDataPanel } from './features/data/PantryDataPanel'
+import { HistoryPanel } from './features/history/HistoryPanel'
+import { BulkRemoveDialog, BulkUpdateDialog, type BulkReport } from './features/pantry/BulkDialogs'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
-import { pantryApi } from './lib/api'
+import { RemoveItemDialog, type RemovalChoice } from './features/pantry/RemoveItemDialog'
+import { SetupPanel } from './features/setup/SetupPanel'
+import { readSetupRecord, saveSetupRecord, type SetupRecord } from './features/setup/setupRecord'
+import { ApiError, pantryApi } from './lib/api'
+import {
+  deliverReminders,
+  disableNotifications,
+  enableNotifications,
+  getNotificationState,
+} from './lib/reminderNotifications'
 import type {
+  AddRecipeSummary,
+  BulkRequest,
   EquipmentOption,
   ExpiryNotification,
+  HistoryEntry,
   PantryItem,
   PantryItemDraft,
   RecipeSuggestion,
+  ShoppingItem,
 } from './types'
 import './App.css'
 
@@ -16,117 +32,436 @@ const navigation = [
   { label: 'Overview', href: '#overview', icon: LayoutDashboard },
   { label: 'Pantry', href: '#pantry', icon: Refrigerator },
   { label: 'Recipes', href: '#recipes', icon: CookingPot },
+  { label: 'Shopping', href: '#shopping', icon: ShoppingBasket },
   { label: 'Equipment', href: '#kitchen', icon: Settings },
 ]
 
+type PageError = { message: string; retry: () => void }
+
+const reminderCheckInterval = 15 * 60 * 1000
+
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong'
+  if (!(error instanceof Error)) return 'Something went wrong'
+  if (error instanceof ApiError && error.issues.length > 0) {
+    const details = error.issues.map((issue) => (issue.field ? `${issue.field}: ${issue.message}` : issue.message))
+    return `${error.message}. ${details.join('. ')}`
+  }
+  return error.message
 }
 
 async function fetchDashboardData() {
-  const [pantryItems, equipment, notifications, recipes] = await Promise.all([
+  const [
+    pantryItems,
+    equipment,
+    notifications,
+    reminderSettings,
+    recipes,
+    shoppingItems,
+    history,
+  ] = await Promise.all([
     pantryApi.listPantry(),
     pantryApi.listEquipment(),
     pantryApi.listNotifications(),
+    pantryApi.getReminderSettings(),
     pantryApi.listRecipes(),
+    pantryApi.listShoppingItems(),
+    pantryApi.listHistory(),
   ])
-  return { pantryItems, equipment, notifications, recipes }
+  return { pantryItems, equipment, notifications, reminderSettings, recipes, shoppingItems, history }
+}
+
+function describeAddedRecipe({ added, combined, alreadyListed }: AddRecipeSummary): string {
+  if (added + combined > 0) {
+    const total = added + combined
+    const combinedNote = combined > 0 ? `, ${combined} combined with items already listed` : ''
+    return `${total} ${total === 1 ? 'ingredient' : 'ingredients'} added to your shopping list${combinedNote}`
+  }
+  return alreadyListed > 0
+    ? 'This recipe is already on your shopping list'
+    : 'Your pantry already has everything for this recipe'
+}
+
+function describeBulkChange(change: BulkRequest, count: number): string {
+  const items = `${count} ${count === 1 ? 'item' : 'items'}`
+  if (change.action === 'update') return `${items} updated`
+  if (change.outcome === null) return `${items} removed`
+  return `${items} recorded as ${change.outcome === 'consumed' ? 'used' : 'thrown away'}`
 }
 
 function App() {
   const [pantryItems, setPantryItems] = useState<PantryItem[]>([])
   const [equipment, setEquipment] = useState<EquipmentOption[]>([])
   const [notifications, setNotifications] = useState<ExpiryNotification[]>([])
+  const [leadDays, setLeadDays] = useState(3)
+  const [notificationState, setNotificationState] = useState(getNotificationState)
   const [recipes, setRecipes] = useState<RecipeSuggestion[]>([])
+  const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([])
+  const [isSavingShopping, setIsSavingShopping] = useState(false)
+  const [history, setHistory] = useState<HistoryEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingItem, setIsSavingItem] = useState(false)
   const [isSavingEquipment, setIsSavingEquipment] = useState(false)
-  const [pageError, setPageError] = useState('')
+  const [isSavingReminders, setIsSavingReminders] = useState(false)
+  const [hasLoaded, setHasLoaded] = useState(false)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [pageError, setPageError] = useState<PageError | null>(null)
   const [formError, setFormError] = useState('')
   const [notice, setNotice] = useState('')
   const [editingItem, setEditingItem] = useState<PantryItem | null | undefined>(undefined)
+  const [removingItem, setRemovingItem] = useState<PantryItem | null>(null)
+  const [isRemoving, setIsRemoving] = useState(false)
+  const [removeError, setRemoveError] = useState('')
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
+  const [bulkEdit, setBulkEdit] = useState<{ action: BulkRequest['action']; items: PantryItem[] } | null>(null)
+  const [isSavingBulk, setIsSavingBulk] = useState(false)
+  const [bulkError, setBulkError] = useState('')
+  const [bulkReport, setBulkReport] = useState<BulkReport | null>(null)
+  const [setupRecord, setSetupRecord] = useState(readSetupRecord)
+  const [isSetupOpen, setIsSetupOpen] = useState(false)
+  const [isSavingSetup, setIsSavingSetup] = useState(false)
+  const [setupError, setSetupError] = useState('')
+  const latestRefresh = useRef(0)
+  // State updates arrive too late to stop a fast second click, so track this in a ref.
+  const inFlight = useRef(new Set<string>())
 
-  async function refreshDashboard() {
+  /** Loads everything again. Only the newest request may update the page. */
+  async function refreshDashboard(onError: (error: unknown) => void) {
+    const refresh = ++latestRefresh.current
     try {
       const data = await fetchDashboardData()
+      if (refresh !== latestRefresh.current) return
       setPantryItems(data.pantryItems)
       setEquipment(data.equipment)
       setNotifications(data.notifications)
+      setLeadDays(data.reminderSettings.leadDays)
       setRecipes(data.recipes)
-      setPageError('')
+      setShoppingItems(data.shoppingItems)
+      setHistory(data.history)
+      setHasLoaded(true)
+      setPageError(null)
     } catch (error: unknown) {
-      setPageError(getErrorMessage(error))
+      if (refresh === latestRefresh.current) onError(error)
     } finally {
-      setIsLoading(false)
+      if (refresh === latestRefresh.current) {
+        setIsLoading(false)
+        setIsRefreshing(false)
+      }
+    }
+  }
+
+  function retryLoading() {
+    setIsRefreshing(true)
+    void refreshDashboard(showLoadError)
+  }
+
+  function showLoadError(error: unknown) {
+    setPageError({ message: getErrorMessage(error), retry: retryLoading })
+  }
+
+  /** Shows a confirmed change at once, then reloads what the server derives from it. */
+  function applyChange(message: string, change: () => void) {
+    // A refresh that started before this change would bring the old data back.
+    latestRefresh.current += 1
+    change()
+    setNotice(message)
+    setPageError(null)
+    void refreshDashboard((error) => {
+      setPageError({
+        message: `Your change was saved, but the page could not be updated. ${getErrorMessage(error)}`,
+        retry: retryLoading,
+      })
+    })
+  }
+
+  /** After a failed change the server may still have applied it, so show what it has now. */
+  function resyncQuietly() {
+    void refreshDashboard((error) => {
+      if (!hasLoaded) showLoadError(error)
+    })
+  }
+
+  async function runOnce(key: string, work: () => Promise<void>) {
+    if (inFlight.current.has(key)) return
+    inFlight.current.add(key)
+    try {
+      await work()
+    } finally {
+      inFlight.current.delete(key)
     }
   }
 
   useEffect(() => {
-    let active = true
-    void fetchDashboardData()
-      .then((data) => {
-        if (!active) return
-        setPantryItems(data.pantryItems)
-        setEquipment(data.equipment)
-        setNotifications(data.notifications)
-        setRecipes(data.recipes)
-      })
-      .catch((error: unknown) => {
-        if (active) setPageError(getErrorMessage(error))
-      })
-      .finally(() => {
-        if (active) setIsLoading(false)
-      })
-
+    const firstLoad = window.setTimeout(() => void refreshDashboard(showLoadError))
     return () => {
-      active = false
+      window.clearTimeout(firstLoad)
+      latestRefresh.current += 1
     }
+    // Runs once: later refreshes are started by the actions below.
   }, [])
 
-  async function saveItem(input: PantryItemDraft) {
-    setFormError('')
-    setIsSavingItem(true)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const refresh = latestRefresh.current
+      void pantryApi.listNotifications()
+        .then((latest) => {
+          // A change or reload since this check started has newer data.
+          if (refresh === latestRefresh.current) setNotifications(latest)
+        })
+        .catch((error: unknown) => {
+          // A missed background check is not worth interrupting the user; the next one retries.
+          console.warn('Unable to refresh expiry reminders', error)
+        })
+    }, reminderCheckInterval)
+
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    if (notificationState !== 'on') return
+    function deliver() {
+      void deliverReminders(notifications).catch((error: unknown) => {
+        setPageError({
+          message: `Unable to show a reminder notification. ${getErrorMessage(error)}`,
+          retry: () => {
+            setPageError(null)
+            deliver()
+          },
+        })
+      })
+    }
+    deliver()
+  }, [notifications, notificationState])
+
+  async function toggleNotifications() {
     try {
-      if (editingItem) {
-        await pantryApi.updatePantryItem(editingItem.id, input)
-        setNotice('Pantry item updated')
-      } else {
-        await pantryApi.createPantryItem(input)
-        setNotice('Pantry item added')
+      setNotificationState(notificationState === 'on'
+        ? disableNotifications()
+        : await enableNotifications())
+      setPageError(null)
+    } catch (error: unknown) {
+      setPageError({
+        message: `Your notification setting was not changed. ${getErrorMessage(error)}`,
+        retry: () => void toggleNotifications(),
+      })
+    }
+  }
+
+  function saveLeadDays(nextLeadDays: number) {
+    return runOnce('reminders', async () => {
+      setIsSavingReminders(true)
+      try {
+        const saved = await pantryApi.saveReminderSettings({ leadDays: nextLeadDays })
+        applyChange('Reminder settings saved', () => setLeadDays(saved.leadDays))
+      } catch (error: unknown) {
+        setPageError({
+          message: `Your reminder setting was not saved. ${getErrorMessage(error)}`,
+          retry: () => void saveLeadDays(nextLeadDays),
+        })
+      } finally {
+        setIsSavingReminders(false)
       }
-      setEditingItem(undefined)
-      await refreshDashboard()
-    } catch (error: unknown) {
-      setFormError(getErrorMessage(error))
-    } finally {
-      setIsSavingItem(false)
-    }
+    })
   }
 
-  async function deleteItem(item: PantryItem) {
-    if (!window.confirm(`Remove ${item.name} from your pantry?`)) return
-
-    try {
-      await pantryApi.deletePantryItem(item.id)
-      setNotice('Pantry item removed')
-      await refreshDashboard()
-    } catch (error: unknown) {
-      setPageError(getErrorMessage(error))
-    }
+  function saveItem(input: PantryItemDraft) {
+    return runOnce('item', async () => {
+      setFormError('')
+      setIsSavingItem(true)
+      try {
+        const saved = editingItem
+          ? await pantryApi.updatePantryItem(editingItem.id, input)
+          : await pantryApi.createPantryItem(input)
+        applyChange(editingItem ? 'Pantry item updated' : 'Pantry item added', () => {
+          setPantryItems((items) => [...items.filter((item) => item.id !== saved.id), saved])
+        })
+        setEditingItem(undefined)
+      } catch (error: unknown) {
+        setFormError(getErrorMessage(error))
+        resyncQuietly()
+      } finally {
+        setIsSavingItem(false)
+      }
+    })
   }
 
-  async function saveEquipment(names: string[]) {
-    setIsSavingEquipment(true)
-    try {
-      await pantryApi.saveEquipment(names)
-      setNotice('Kitchen equipment saved')
-      await refreshDashboard()
-    } catch (error: unknown) {
-      setPageError(getErrorMessage(error))
-    } finally {
-      setIsSavingEquipment(false)
-    }
+  function removeItem(item: PantryItem, choice: RemovalChoice) {
+    return runOnce('remove', async () => {
+      setRemoveError('')
+      setIsRemoving(true)
+      try {
+        const entry = choice === 'unrecorded' ? null : await pantryApi.recordOutcome(item.id, choice)
+        if (!entry) await pantryApi.deletePantryItem(item.id)
+
+        const message = choice === 'unrecorded'
+          ? 'Pantry item removed'
+          : `${item.name} recorded as ${choice === 'consumed' ? 'used' : 'thrown away'}`
+        applyChange(message, () => {
+          setPantryItems((items) => items.filter((other) => other.id !== item.id))
+          setNotifications((reminders) => reminders.filter((reminder) => reminder.itemId !== item.id))
+          if (entry) setHistory((entries) => [entry, ...entries.filter((other) => other.id !== entry.id)])
+        })
+        setRemovingItem(null)
+      } catch (error: unknown) {
+        setRemoveError(getErrorMessage(error))
+        resyncQuietly()
+      } finally {
+        setIsRemoving(false)
+      }
+    })
   }
+
+  function openBulkEdit(action: BulkRequest['action'], items: PantryItem[]) {
+    setBulkError('')
+    setBulkReport(null)
+    setBulkEdit({ action, items })
+  }
+
+  function changeSelected(items: PantryItem[], change: BulkRequest) {
+    return runOnce('bulk', async () => {
+      setBulkError('')
+      setIsSavingBulk(true)
+      try {
+        const { succeeded, failed } = await pantryApi.changeManyItems(change)
+        const message = describeBulkChange(change, succeeded.length)
+        const changed = new Set(succeeded)
+        applyChange(message, () => {
+          setPantryItems((current) => change.action === 'remove'
+            ? current.filter((item) => !changed.has(item.id))
+            : current.map((item) => (changed.has(item.id) ? { ...item, ...change.changes } : item)))
+          if (change.action === 'remove') {
+            setNotifications((reminders) => reminders.filter((reminder) => !changed.has(reminder.itemId)))
+          }
+          setSelectedIds(new Set())
+        })
+        if (failed.length === 0) {
+          setBulkEdit(null)
+          return
+        }
+        // The dialog reports both halves, so a toast would only repeat the good one.
+        setNotice('')
+        const names = new Map(items.map((item) => [item.id, item.name]))
+        setBulkReport({
+          message,
+          failures: failed.map(({ id, reason }) => ({
+            id,
+            name: names.get(id) ?? 'Unknown item',
+            reason: reason === 'conflict'
+              ? 'already recorded with a different outcome'
+              : 'no longer in your pantry',
+          })),
+        })
+      } catch (error: unknown) {
+        setBulkError(getErrorMessage(error))
+        resyncQuietly()
+      } finally {
+        setIsSavingBulk(false)
+      }
+    })
+  }
+
+  function closeSetup(record: SetupRecord) {
+    saveSetupRecord(record)
+    setSetupRecord(record)
+    setSetupError('')
+    setIsSetupOpen(false)
+    // The button that was pressed is gone now.
+    window.setTimeout(() => document.getElementById('pantry-heading')?.focus())
+  }
+
+  function finishSetup(enabledTools: string[], items: PantryItemDraft[]) {
+    return runOnce('setup', async () => {
+      setSetupError('')
+      setIsSavingSetup(true)
+      try {
+        // An import saves everything or nothing, and skipping duplicates makes a retry safe.
+        const { importedCount } = await pantryApi.importPantry(JSON.stringify({
+          format: 'catatouille-pantry',
+          version: 1,
+          items,
+          equipment: enabledTools,
+        }), 'skip')
+        const added = importedCount === 0
+          ? ''
+          : `, with ${importedCount} ${importedCount === 1 ? 'item' : 'items'} added`
+        applyChange(`Your kitchen is set up${added}`, () => {
+          setEquipment((tools) => tools.map((tool) => ({ ...tool, enabled: enabledTools.includes(tool.name) })))
+        })
+        closeSetup('completed')
+      } catch (error: unknown) {
+        setSetupError(`Your setup was not saved. ${getErrorMessage(error)}`)
+        resyncQuietly()
+      } finally {
+        setIsSavingSetup(false)
+      }
+    })
+  }
+
+  function changeShoppingList(failure: string, work: () => Promise<void>) {
+    return runOnce('shopping', async () => {
+      setIsSavingShopping(true)
+      try {
+        await work()
+      } catch (error: unknown) {
+        setPageError({
+          message: `${failure} ${getErrorMessage(error)}`,
+          retry: () => void changeShoppingList(failure, work),
+        })
+      } finally {
+        setIsSavingShopping(false)
+      }
+    })
+  }
+
+  function addRecipeToShoppingList(recipeId: string) {
+    return changeShoppingList('Your shopping list was not updated.', async () => {
+      const { items, summary } = await pantryApi.addRecipeToShoppingList(recipeId)
+      applyChange(describeAddedRecipe(summary), () => setShoppingItems(items))
+    })
+  }
+
+  function togglePurchased(item: ShoppingItem) {
+    return changeShoppingList(`${item.name} was not updated.`, async () => {
+      const items = await pantryApi.setShoppingItemPurchased(item.id, !item.purchased)
+      applyChange(
+        `${item.name} marked as ${item.purchased ? 'not purchased' : 'purchased'}`,
+        () => setShoppingItems(items),
+      )
+    })
+  }
+
+  function removeShoppingItem(item: ShoppingItem) {
+    return changeShoppingList(`${item.name} was not removed.`, async () => {
+      try {
+        await pantryApi.deleteShoppingItem(item.id)
+      } catch (error: unknown) {
+        // Already gone, for example when an earlier attempt worked but its answer was lost.
+        if (!(error instanceof ApiError && error.status === 404)) throw error
+      }
+      applyChange(`${item.name} removed from your shopping list`, () => {
+        setShoppingItems((items) => items.filter((other) => other.id !== item.id))
+      })
+    })
+  }
+
+  function saveEquipment(names: string[]) {
+    return runOnce('equipment', async () => {
+      setIsSavingEquipment(true)
+      try {
+        const saved = await pantryApi.saveEquipment(names)
+        applyChange('Kitchen equipment saved', () => setEquipment(saved))
+      } catch (error: unknown) {
+        setPageError({
+          message: `Your equipment was not saved. ${getErrorMessage(error)}`,
+          retry: () => void saveEquipment(names),
+        })
+      } finally {
+        setIsSavingEquipment(false)
+      }
+    })
+  }
+
+  const isNewKitchen = hasLoaded && pantryItems.length === 0 && history.length === 0
+  const showsSetup = isSetupOpen || (setupRecord === null && isNewKitchen)
 
   return (
     <div className="app-shell">
@@ -149,7 +484,7 @@ function App() {
             >
               <Icon size={17} strokeWidth={1.7} aria-hidden="true" />
               <span>{label}</span>
-              {label === 'Pantry' && <span className="nav-count">{pantryItems.length}</span>}
+              {label === 'Pantry' && <span className="nav-count">{hasLoaded ? pantryItems.length : ''}</span>}
             </a>
           ))}
         </nav>
@@ -167,10 +502,17 @@ function App() {
           pantryItems={pantryItems}
           equipment={equipment}
           notifications={notifications}
+          leadDays={leadDays}
+          notificationState={notificationState}
           recipes={recipes}
+          shoppingItems={shoppingItems}
+          isSavingShopping={isSavingShopping}
           isLoading={isLoading}
           isSavingEquipment={isSavingEquipment}
-          error={pageError}
+          isSavingReminders={isSavingReminders}
+          error={pageError?.message ?? ''}
+          loadFailed={!hasLoaded && !isLoading}
+          isRetrying={isRefreshing || isSavingEquipment || isSavingReminders || isSavingShopping}
           onAddItem={() => {
             setFormError('')
             setEditingItem(null)
@@ -179,10 +521,46 @@ function App() {
             setFormError('')
             setEditingItem(item)
           }}
-          onDeleteItem={(item) => void deleteItem(item)}
+          selectedIds={selectedIds}
+          onSelectionChange={setSelectedIds}
+          onBulkEdit={openBulkEdit}
+          onDeleteItem={(item) => {
+            setRemoveError('')
+            setRemovingItem(item)
+          }}
           onSaveEquipment={(names) => void saveEquipment(names)}
-          onRetry={() => void refreshDashboard()}
-        />
+          onSaveLeadDays={(days) => void saveLeadDays(days)}
+          onToggleNotifications={() => void toggleNotifications()}
+          onAddRecipeToList={(recipeId) => void addRecipeToShoppingList(recipeId)}
+          onTogglePurchased={(item) => void togglePurchased(item)}
+          onRemoveShoppingItem={(item) => void removeShoppingItem(item)}
+          onNotice={setNotice}
+          setupPanel={showsSetup && (
+            <SetupPanel
+              equipment={equipment}
+              isOpen={isSetupOpen}
+              isSaving={isSavingSetup}
+              error={setupError}
+              onOpen={() => setIsSetupOpen(true)}
+              onDismiss={() => closeSetup('dismissed')}
+              onFinish={(enabledTools, items) => void finishSetup(enabledTools, items)}
+            />
+          )}
+          onStartSetup={showsSetup ? undefined : () => setIsSetupOpen(true)}
+          onRetry={() => pageError?.retry()}
+        >
+          <HistoryPanel
+            history={history}
+            emptyMessage={hasLoaded
+              ? 'Nothing recorded yet. When you remove an item, say whether you used it or threw it away.'
+              : isLoading ? 'Loading your food history' : 'Your food history could not be loaded'}
+          />
+          <PantryDataPanel
+            onImported={(message) => {
+              applyChange(message, () => {})
+            }}
+          />
+        </DashboardPage>
         {editingItem !== undefined && (
           <PantryItemForm
             key={editingItem?.id ?? 'new'}
@@ -191,6 +569,35 @@ function App() {
             error={formError}
             onClose={() => setEditingItem(undefined)}
             onSubmit={(input) => void saveItem(input)}
+          />
+        )}
+        {removingItem && (
+          <RemoveItemDialog
+            item={removingItem}
+            isSaving={isRemoving}
+            error={removeError}
+            onClose={() => setRemovingItem(null)}
+            onChoose={(choice) => void removeItem(removingItem, choice)}
+          />
+        )}
+        {bulkEdit?.action === 'remove' && (
+          <BulkRemoveDialog
+            items={bulkEdit.items}
+            isSaving={isSavingBulk}
+            error={bulkError}
+            report={bulkReport}
+            onClose={() => setBulkEdit(null)}
+            onSubmit={(change) => void changeSelected(bulkEdit.items, change)}
+          />
+        )}
+        {bulkEdit?.action === 'update' && (
+          <BulkUpdateDialog
+            items={bulkEdit.items}
+            isSaving={isSavingBulk}
+            error={bulkError}
+            report={bulkReport}
+            onClose={() => setBulkEdit(null)}
+            onSubmit={(change) => void changeSelected(bulkEdit.items, change)}
           />
         )}
         {notice && (

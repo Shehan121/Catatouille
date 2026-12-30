@@ -8,7 +8,7 @@ Catatouille is a kitchen assistant designed to help people waste less food. It t
 
 ## Project status
 
-The local MVP has a persistent pantry, kitchen-equipment preferences, in-app expiry reminders, and rule-based recipe suggestions. OCR, AI-generated recipes, user accounts, and push notifications are not connected.
+The local MVP has a persistent pantry, kitchen-equipment preferences, expiry reminders with a configurable lead time and optional browser notifications, rule-based recipe suggestions, and a shopping list built from them. OCR, AI-generated recipes, user accounts, and push notifications are not connected.
 
 ## Tech stack
 
@@ -57,7 +57,21 @@ npm run test:e2e
 
 The browser tests start their own frontend and API and use an in-memory SQLite database, so they do not touch `data/catatouille.sqlite`.
 
-The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, plus `GET /api/notifications` and `GET /api/recipes`.
+Browser notifications are switched on per device in the "Use soon" panel. They need a secure context (`https` or `localhost`) and only arrive while Catatouille is open in a tab, including a background tab. The app checks every 15 minutes, and each item and date is announced once per device. There is no push server, so nothing arrives when the app is closed; the in-app list always shows the same reminders.
+
+The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, `GET` and `PUT /api/reminder-settings`, `GET /api/shopping-list`, `POST /api/shopping-list/recipes`, and `PATCH` and `DELETE` under `/api/shopping-list`, plus `GET /api/notifications` and `GET /api/recipes`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `POST /api/pantry/bulk` removes or updates several items at once and lists the ones it could not change. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
+
+## Guided setup
+
+A new kitchen, with no pantry items and no food history, offers a two-step setup above the dashboard. Nothing is saved until the last step, and then equipment and starter items are saved together. Whether it was finished or dismissed is remembered per browser under the `catatouille.setup` key in local storage. An empty pantry can start it again. The starter items are in `src/features/setup/starterItems.ts`.
+
+## Printing and sharing recipes
+
+Each recipe idea has Print and Share buttons. Share opens the device's share sheet. Where there is none it copies the text, and where copying is blocked, such as on plain `http`, it shows the text to copy by hand. The text lists the recipe's ingredients as "Already have", "Still need" and "Optional". It uses the recipe's own ingredient names, never your pantry entries, their amounts or dates, and it has no link to your server.
+
+## Adding a recipe
+
+Recipes live in `server/src/catalog.ts` and use foods from `server/src/ingredients.ts`, which holds the names that match pantry items, typical calories per 100 g, and the weight of units such as a slice. Calories per serving are calculated from the quantities, so they are never typed in by hand. `optionalIngredients` lists extras that are shown but not matched, counted or added to shopping lists. They are approximate: food values are typical figures, and brands and varieties differ.
 
 ## Project structure
 
@@ -68,8 +82,15 @@ e2e/                Browser end-to-end tests
 src/
   features/
     dashboard/    Dashboard screen and styles
-    pantry/       Pantry item form
+    data/         Pantry export and import
+    history/      Food history list
+    pantry/       Pantry item form, removal and bulk changes
+    recipes/      Recipe ingredient list, print sheet and sharing
+    setup/        Guided setup for a new kitchen
+    shopping/     Shopping list
+    reminders/    Reminder lead time and notification settings
   lib/api.ts      Frontend API client
+  lib/reminderNotifications.ts  Browser notification delivery
   App.tsx         App shell and navigation
   types.ts        Shared domain types
 server/
@@ -91,3 +112,12 @@ The `main` branch is protected: changes must be submitted through a pull request
 - Show estimated calories per recipe and serving
 
 See the roadmap and background in the project issues as implementation decisions are made.
+
+## Contributors
+
+- [Shehan](https://github.com/Shehan121)
+- [Bihandu De Silva](https://github.com/Bihandu-De-Silva)
+
+## License
+
+Released under the [MIT License](LICENSE).

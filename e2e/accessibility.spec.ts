@@ -46,12 +46,12 @@ test('pantry table and equipment controls expose accessible names', async ({ pag
 
   const table = page.getByRole('table', { name: 'Pantry items' })
   await expect(table).toBeVisible()
-  await expect(table).toHaveAttribute('aria-colcount', '4')
+  await expect(table).toHaveAttribute('aria-colcount', '5')
   await expect(table.getByRole('columnheader', { name: 'Ingredient' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit Rice grains a11y' })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Oven' })).toHaveAccessibleName('Oven')
 
-  page.once('dialog', (confirmation) => confirmation.accept())
   await page.getByRole('button', { name: 'Remove Rice grains a11y' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove without recording' }).click()
   await expect(table).toHaveCount(0)
 })

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { categoryCatalog, type PantryCategory } from '../../lib/categories'
 import type { PantryItem, PantryItemDraft } from '../../types'
 
 type PantryItemFormProps = {
@@ -8,8 +9,6 @@ type PantryItemFormProps = {
   onClose: () => void
   onSubmit: (input: PantryItemDraft) => void
 }
-
-const categories = ['Produce', 'Dairy', 'Meat', 'Seafood', 'Bakery', 'Pantry', 'Other']
 
 const focusableSelector = [
   'a[href]',
@@ -29,7 +28,7 @@ export function PantryItemForm({
 }: PantryItemFormProps) {
   const [name, setName] = useState(item?.name ?? '')
   const [amount, setAmount] = useState(item?.amount ?? '')
-  const [category, setCategory] = useState(item?.category ?? 'Produce')
+  const [category, setCategory] = useState<PantryCategory>(item?.category ?? categoryCatalog[0].name)
   const [useBy, setUseBy] = useState(item?.useBy ?? '')
   const dialogRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
@@ -137,8 +136,13 @@ export function PantryItemForm({
             </label>
             <label>
               Category
-              <select value={category} onChange={(event) => setCategory(event.target.value)}>
-                {categories.map((option) => <option key={option}>{option}</option>)}
+              <select
+                value={category}
+                onChange={(event) => setCategory(event.target.value as PantryCategory)}
+              >
+                {categoryCatalog.map((option) => (
+                  <option key={option.name} value={option.name}>{option.name}</option>
+                ))}
               </select>
             </label>
           </div>
