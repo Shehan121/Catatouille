@@ -4,7 +4,7 @@ const baseURL = 'http://127.0.0.1:5174'
 
 export default defineConfig({
   testDir: './e2e',
-  // Every spec shares one in-memory API, so parallel spec files would interfere.
+  // Every spec shares one in-memory pantry API, so specs must not run in parallel.
   workers: 1,
   use: {
     baseURL,
