@@ -225,13 +225,13 @@ export function DashboardPage({
       </section>
 
       <section className="content-grid">
-        <article className="pantry-panel" id="pantry">
+        <article className="pantry-panel" id="pantry" aria-busy={isLoading}>
           <div className="section-heading">
             <div>
               <h2 id="pantry-heading" tabIndex={-1}>Pantry</h2>
               <p>Search, filter and sort your items</p>
             </div>
-            <span className="item-total">
+            <span className="item-total" role="status" aria-live="polite">
               {loadFailed ? '' : filteredPantryItems.length === pantryItems.length
                 ? `${pantryItems.length} items`
                 : `${filteredPantryItems.length} of ${pantryItems.length} items`}
@@ -323,7 +323,13 @@ export function DashboardPage({
               <button type="button" onClick={clearFilters}>Clear filters</button>
             </p>
           ) : (
-            <div className="pantry-table" role="table" aria-label="Pantry items">
+            <div
+              className="pantry-table"
+              role="table"
+              aria-label="Pantry items"
+              aria-rowcount={filteredPantryItems.length + 1}
+              aria-colcount={5}
+            >
               <div className="pantry-table-head" role="row">
                 <span className="select-cell" role="columnheader">
                   <input
