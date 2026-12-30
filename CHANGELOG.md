@@ -8,8 +8,37 @@ local API and database file.
 
 ## [Unreleased]
 
+### Added
+
+- Pantry export and validated, all-or-nothing import, with duplicates reported
+  before anything is written (#10).
+- Food history: removing an item asks whether it was used or thrown away, and
+  keeps a record of it (#23).
+
+### Changed
+
+- Connection, validation and server errors are worded differently, every failure
+  can be retried in place, and a pantry that failed to load is no longer shown as
+  empty (#33).
+
 ### In review
 
+- Guided setup for a new kitchen: choose equipment and starter items in two steps
+  that never block the page, plus next steps in the empty pantry and recipe
+  sections (#30).
+- Print and share for recipe ideas, with what you have, what you need and optional
+  extras. Shared text holds the recipe only: no link, and no pantry item names,
+  amounts or dates (#32).
+- Bulk pantry updates: select several items to remove them, or to change their
+  category or use-by date, in one confirmed step that names any item it could not
+  change (#31).
+- Shopping list built from recipe ideas: adds what the pantry is missing, combines
+  the same ingredient across recipes, and keeps purchased items in SQLite (#22).
+- Fifteen recipes with quantities and servings, calories calculated from those
+  quantities, and ranking that weighs pantry coverage against use-by dates. Food
+  past its date no longer moves a recipe up (#6).
+- Configurable expiry reminders: choose the lead time, and turn on browser
+  notifications that announce each item and date once per device (#8).
 - Saved recipes with SQLite persistence: save and unsave ideas, a saved-recipes
   view, and stale entries handled when a recipe leaves the catalog (#21).
 - Keyboard and screen-reader support: focus-trapped dialog with Escape and focus

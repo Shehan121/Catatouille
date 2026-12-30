@@ -116,3 +116,32 @@ test('database newer than supported schema version fails fast', () => {
     database.close()
   }
 })
+
+test('a database that already has the newer tables upgrades without losing them', () => {
+  const database = new DatabaseSync(':memory:')
+  try {
+    // Simulate a database whose tables were created on startup, before versioned migrations.
+    runMigrations(database)
+    database.exec('DROP INDEX idx_pantry_items_use_by')
+    database.exec('PRAGMA user_version = 0')
+    database.exec(`
+      INSERT INTO pantry_history (item_id, name, amount, category, use_by, outcome, recorded_at)
+      VALUES ('eaten-1', 'Milk', '1 l', 'Dairy', NULL, 'consumed', '2030-04-20T10:00:00.000Z');
+      INSERT INTO reminder_settings (id, lead_days) VALUES (1, 7);
+      INSERT INTO shopping_items (id, name, unit, quantity, created_at)
+      VALUES ('buy-1', 'Spinach', 'g', 150, '2030-04-20T10:00:00.000Z');
+      INSERT INTO shopping_item_recipes (item_id, recipe_id, recipe_name)
+      VALUES ('buy-1', 'green-goddess-bowl', 'Green goddess bowl');
+    `)
+
+    const store = new PantryStore(database)
+    assert.equal(getSchemaVersion(database), defaultMigrations.length)
+    assert.deepEqual(store.listHistory().map(({ id, outcome }) => ({ id, outcome })), [{ id: 'eaten-1', outcome: 'consumed' }])
+    assert.deepEqual(store.getReminderSettings(), { leadDays: 7 })
+    assert.deepEqual(store.shoppingList.list().map(({ name, recipes }) => ({ name, recipes })), [
+      { name: 'Spinach', recipes: ['Green goddess bowl'] },
+    ])
+  } finally {
+    database.close()
+  }
+})

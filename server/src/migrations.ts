@@ -41,6 +41,59 @@ export const defaultMigrations: readonly Migration[] = [
       `)
     },
   },
+  // Versions 3 to 5 also run on databases that got these tables before migrations existed.
+  {
+    version: 3,
+    name: 'add-pantry-history',
+    up: (database) => {
+      // Keyed by the original item id, so one item can never have two outcomes.
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS pantry_history (
+          item_id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          amount TEXT NOT NULL,
+          category TEXT NOT NULL,
+          use_by TEXT,
+          outcome TEXT NOT NULL CHECK (outcome IN ('consumed', 'discarded')),
+          recorded_at TEXT NOT NULL
+        )
+      `)
+    },
+  },
+  {
+    version: 4,
+    name: 'add-reminder-settings',
+    up: (database) => {
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS reminder_settings (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          lead_days INTEGER NOT NULL CHECK (lead_days >= 0)
+        )
+      `)
+    },
+  },
+  {
+    version: 5,
+    name: 'add-shopping-list',
+    up: (database) => {
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS shopping_items (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          unit TEXT NOT NULL,
+          quantity REAL NOT NULL CHECK (quantity > 0),
+          purchased INTEGER NOT NULL DEFAULT 0 CHECK (purchased IN (0, 1)),
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS shopping_item_recipes (
+          item_id TEXT NOT NULL REFERENCES shopping_items (id) ON DELETE CASCADE,
+          recipe_id TEXT NOT NULL,
+          recipe_name TEXT NOT NULL,
+          PRIMARY KEY (item_id, recipe_id)
+        );
+      `)
+    },
+  },
 ]
 
 export function getSchemaVersion(database: DatabaseSync): number {

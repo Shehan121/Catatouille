@@ -1,0 +1,87 @@
+.recipe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.recipe-actions .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.copy-recipe {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+
+.copy-recipe textarea {
+  width: 100%;
+  padding: 10px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid #cfd2ca;
+  border-radius: 7px;
+  font: inherit;
+  resize: vertical;
+}
+
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  /* Without a sheet, printing the page from the browser menu still works as before. */
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none;
+  }
+
+  .print-sheet {
+    display: block;
+    color: #000;
+    background: #fff;
+    font-size: 12pt;
+    line-height: 1.5;
+  }
+
+  .print-sheet h1 {
+    margin: 0 0 6pt;
+    font-family: var(--serif);
+    font-size: 22pt;
+    font-weight: 400;
+  }
+
+  .print-sheet p {
+    margin: 0 0 4pt;
+  }
+
+  .print-group {
+    margin-top: 14pt;
+    break-inside: avoid;
+  }
+
+  .print-group h2 {
+    margin: 0 0 4pt;
+    font-size: 13pt;
+  }
+
+  .print-group ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* An empty box to tick with a pen. */
+  .print-group li::before {
+    display: inline-block;
+    width: 9pt;
+    height: 9pt;
+    margin-right: 8pt;
+    border: 1pt solid #000;
+    content: '';
+  }
+}
