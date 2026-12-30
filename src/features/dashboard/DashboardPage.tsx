@@ -1,4 +1,4 @@
-import { Bell, Clock3, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Bell, Clock3, Heart, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { getCategoryDisplay } from '../../lib/categories'
 import { describeLeadTime, type NotificationState } from '../../lib/reminderNotifications'
@@ -8,6 +8,7 @@ import type {
   ExpiryNotification,
   PantryItem,
   RecipeSuggestion,
+  SavedRecipe,
   ShoppingItem,
 } from '../../types'
 import { ReminderSettingsForm } from '../reminders/ReminderSettingsForm'
@@ -25,15 +26,18 @@ type DashboardPageProps = {
   leadDays: number
   notificationState: NotificationState
   recipes: RecipeSuggestion[]
+  favorites: SavedRecipe[]
   shoppingItems: ShoppingItem[]
   isSavingShopping: boolean
   isLoading: boolean
   isSavingEquipment: boolean
+  isSavingFavorite: boolean
   isSavingReminders: boolean
   error: string
   onAddItem: () => void
   onEditItem: (item: PantryItem) => void
   onDeleteItem: (item: PantryItem) => void
+  onToggleFavorite: (recipeId: string, shouldSave: boolean) => void
   selectedIds: ReadonlySet<string>
   onSelectionChange: (ids: ReadonlySet<string>) => void
   onBulkEdit: (action: BulkRequest['action'], items: PantryItem[]) => void
@@ -90,15 +94,18 @@ export function DashboardPage({
   leadDays,
   notificationState,
   recipes,
+  favorites,
   shoppingItems,
   isSavingShopping,
   isLoading,
   isSavingEquipment,
+  isSavingFavorite,
   isSavingReminders,
   error,
   onAddItem,
   onEditItem,
   onDeleteItem,
+  onToggleFavorite,
   selectedIds,
   onSelectionChange,
   onBulkEdit,
@@ -117,6 +124,8 @@ export function DashboardPage({
   children,
 }: DashboardPageProps) {
   const remindersByItem = new Map(notifications.map((reminder) => [reminder.itemId, reminder]))
+  const savedRecipeIds = new Set(favorites.map((favorite) => favorite.recipeId))
+  const suggestedRecipeIds = new Set(recipes.map((recipe) => recipe.id))
   const [fallbackToday] = useState(getLocalCalendarToday)
   const referenceToday = today ?? fallbackToday
   const [search, setSearch] = useState('')
@@ -486,7 +495,7 @@ export function DashboardPage({
         ) : (
           <div className="recipe-list">
             {recipes.map((recipe, index) => (
-              <article className="recipe-row" key={recipe.id}>
+              <article className="recipe-row" id={`recipe-${recipe.id}`} key={recipe.id}>
                 <span className="recipe-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                 <div className="recipe-copy">
                   <h3>{recipe.name}</h3>
@@ -516,12 +525,80 @@ export function DashboardPage({
                   <span><Clock3 size={15} strokeWidth={1.6} aria-hidden="true" /> {recipe.minutes} min</span>
                   <span>Serves {recipe.servings}</span>
                   <span>About {recipe.estimatedCaloriesPerServing} kcal / serving*</span>
+                  <button
+                    className={`favorite-button${savedRecipeIds.has(recipe.id) ? ' is-saved' : ''}`}
+                    type="button"
+                    aria-pressed={savedRecipeIds.has(recipe.id)}
+                    disabled={isSavingFavorite}
+                    onClick={() => onToggleFavorite(recipe.id, !savedRecipeIds.has(recipe.id))}
+                  >
+                    <Heart
+                      size={14}
+                      strokeWidth={1.7}
+                      fill={savedRecipeIds.has(recipe.id) ? 'currentColor' : 'none'}
+                      aria-hidden="true"
+                    />
+                    {savedRecipeIds.has(recipe.id) ? 'Saved' : 'Save'}
+                  </button>
                 </div>
               </article>
             ))}
           </div>
         )}
         <p className="nutrition-note">*Approximate, calculated from typical values for the listed quantities. Check that you have enough: pantry amounts are not compared with the recipe.</p>
+      </section>
+
+      <section className="saved-section" id="saved" aria-labelledby="saved-heading">
+        <div className="section-heading">
+          <div>
+            <h2 id="saved-heading">Saved recipes</h2>
+            <p>Recipes kept for another day</p>
+          </div>
+          {!loadFailed && <span className="item-total">{favorites.length} saved</span>}
+        </div>
+        {favorites.length === 0 ? (
+          <p className="empty-note">
+            {isLoading
+              ? 'Loading your saved recipes'
+              : loadFailed
+                ? 'Your saved recipes could not be loaded'
+                : 'Save a recipe idea and it will stay here.'}
+          </p>
+        ) : (
+          <ul className="saved-list">
+            {favorites.map((favorite) => {
+              const isSuggested = suggestedRecipeIds.has(favorite.recipeId)
+
+              return (
+                <li key={favorite.recipeId}>
+                  {favorite.available && favorite.name ? (
+                    <a href={isSuggested ? `#recipe-${favorite.recipeId}` : '#recipes'}>
+                      <strong>{favorite.name}</strong>
+                      <small>
+                        {isSuggested
+                          ? `${favorite.minutes} min · about ${favorite.estimatedCaloriesPerServing} kcal / serving`
+                          : 'Not suggested by your current pantry'}
+                      </small>
+                    </a>
+                  ) : (
+                    <span className="saved-missing">
+                      <strong>{favorite.recipeId}</strong>
+                      <small>This recipe is no longer in the catalog</small>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isSavingFavorite}
+                    onClick={() => onToggleFavorite(favorite.recipeId, false)}
+                    aria-label={`Remove ${favorite.name ?? favorite.recipeId} from saved recipes`}
+                  >
+                    <Trash2 size={14} strokeWidth={1.7} aria-hidden="true" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </section>
 
       <ShoppingListPanel

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CookingPot, LayoutDashboard, Refrigerator, Settings, ShoppingBasket } from 'lucide-react'
+import { CookingPot, Heart, LayoutDashboard, Refrigerator, Settings, ShoppingBasket } from 'lucide-react'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { PantryDataPanel } from './features/data/PantryDataPanel'
 import { HistoryPanel } from './features/history/HistoryPanel'
@@ -24,6 +24,7 @@ import type {
   PantryItem,
   PantryItemDraft,
   RecipeSuggestion,
+  SavedRecipe,
   ShoppingItem,
 } from './types'
 import './App.css'
@@ -32,6 +33,7 @@ const navigation = [
   { label: 'Overview', href: '#overview', icon: LayoutDashboard },
   { label: 'Pantry', href: '#pantry', icon: Refrigerator },
   { label: 'Recipes', href: '#recipes', icon: CookingPot },
+  { label: 'Saved', href: '#saved', icon: Heart },
   { label: 'Shopping', href: '#shopping', icon: ShoppingBasket },
   { label: 'Equipment', href: '#kitchen', icon: Settings },
 ]
@@ -58,6 +60,7 @@ async function fetchDashboardData() {
     recipes,
     shoppingItems,
     history,
+    favorites,
   ] = await Promise.all([
     pantryApi.listPantry(),
     pantryApi.listEquipment(),
@@ -66,6 +69,7 @@ async function fetchDashboardData() {
     pantryApi.listRecipes(),
     pantryApi.listShoppingItems(),
     pantryApi.listHistory(),
+    pantryApi.listFavorites(),
   ])
   return {
     pantryItems,
@@ -76,6 +80,7 @@ async function fetchDashboardData() {
     recipes,
     shoppingItems,
     history,
+    favorites,
   }
 }
 
@@ -105,12 +110,14 @@ function App() {
   const [leadDays, setLeadDays] = useState(3)
   const [notificationState, setNotificationState] = useState(getNotificationState)
   const [recipes, setRecipes] = useState<RecipeSuggestion[]>([])
+  const [favorites, setFavorites] = useState<SavedRecipe[]>([])
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([])
   const [isSavingShopping, setIsSavingShopping] = useState(false)
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingItem, setIsSavingItem] = useState(false)
   const [isSavingEquipment, setIsSavingEquipment] = useState(false)
+  const [isSavingFavorite, setIsSavingFavorite] = useState(false)
   const [isSavingReminders, setIsSavingReminders] = useState(false)
   const [hasLoaded, setHasLoaded] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -146,6 +153,7 @@ function App() {
       setToday(data.today)
       setLeadDays(data.reminderSettings.leadDays)
       setRecipes(data.recipes)
+      setFavorites(data.favorites)
       setShoppingItems(data.shoppingItems)
       setHistory(data.history)
       setHasLoaded(true)
@@ -293,6 +301,29 @@ function App() {
         resyncQuietly()
       } finally {
         setIsSavingItem(false)
+      }
+    })
+  }
+
+  function toggleFavorite(recipeId: string, shouldSave: boolean) {
+    return runOnce('favorite', async () => {
+      setIsSavingFavorite(true)
+      try {
+        const saved = shouldSave ? await pantryApi.saveFavorite(recipeId) : null
+        if (!saved) await pantryApi.removeFavorite(recipeId)
+        applyChange(saved ? 'Recipe saved' : 'Recipe removed from saved', () => {
+          setFavorites((favorites) => {
+            const others = favorites.filter((favorite) => favorite.recipeId !== recipeId)
+            return saved ? [saved, ...others] : others
+          })
+        })
+      } catch (error: unknown) {
+        setPageError({
+          message: `Your saved recipes were not updated. ${getErrorMessage(error)}`,
+          retry: () => void toggleFavorite(recipeId, shouldSave),
+        })
+      } finally {
+        setIsSavingFavorite(false)
       }
     })
   }
@@ -498,6 +529,7 @@ function App() {
               <Icon size={17} strokeWidth={1.7} aria-hidden="true" />
               <span>{label}</span>
               {label === 'Pantry' && <span className="nav-count">{hasLoaded ? pantryItems.length : ''}</span>}
+              {label === 'Saved' && <span className="nav-count">{hasLoaded ? favorites.length : ''}</span>}
             </a>
           ))}
         </nav>
@@ -519,14 +551,16 @@ function App() {
           leadDays={leadDays}
           notificationState={notificationState}
           recipes={recipes}
+          favorites={favorites}
           shoppingItems={shoppingItems}
           isSavingShopping={isSavingShopping}
           isLoading={isLoading}
           isSavingEquipment={isSavingEquipment}
+          isSavingFavorite={isSavingFavorite}
           isSavingReminders={isSavingReminders}
           error={pageError?.message ?? ''}
           loadFailed={!hasLoaded && !isLoading}
-          isRetrying={isRefreshing || isSavingEquipment || isSavingReminders || isSavingShopping}
+          isRetrying={isRefreshing || isSavingEquipment || isSavingReminders || isSavingShopping || isSavingFavorite}
           onAddItem={() => {
             setFormError('')
             setEditingItem(null)
@@ -535,6 +569,7 @@ function App() {
             setFormError('')
             setEditingItem(item)
           }}
+          onToggleFavorite={(recipeId, shouldSave) => void toggleFavorite(recipeId, shouldSave)}
           selectedIds={selectedIds}
           onSelectionChange={setSelectedIds}
           onBulkEdit={openBulkEdit}

@@ -35,6 +35,11 @@ export type KitchenEquipment = {
   enabled: boolean
 }
 
+export type FavoriteRecipe = {
+  recipeId: string
+  savedAt: string
+}
+
 export type HistoryEntry = {
   id: string
   name: string
@@ -273,6 +278,43 @@ export class PantryStore {
 
   delete(id: string): boolean {
     const result = this.database.prepare('DELETE FROM pantry_items WHERE id = ?').run(id)
+    return result.changes === 1
+  }
+
+  listFavorites(): FavoriteRecipe[] {
+    const rows = this.database
+      .prepare(`
+        SELECT recipe_id AS recipeId, saved_at AS savedAt
+        FROM favorite_recipes
+        ORDER BY saved_at DESC, recipe_id
+      `)
+      .all()
+
+    return rows.map((row) => {
+      if (typeof row.recipeId !== 'string' || typeof row.savedAt !== 'string') {
+        throw new Error('Unexpected favorite recipe row in database')
+      }
+      return { recipeId: row.recipeId, savedAt: row.savedAt }
+    })
+  }
+
+  saveFavorite(recipeId: string): FavoriteRecipe {
+    this.database
+      .prepare('INSERT OR IGNORE INTO favorite_recipes (recipe_id, saved_at) VALUES (?, ?)')
+      .run(recipeId, new Date().toISOString())
+
+    const row = this.database
+      .prepare('SELECT recipe_id AS recipeId, saved_at AS savedAt FROM favorite_recipes WHERE recipe_id = ?')
+      .get(recipeId)
+    if (!row || typeof row.recipeId !== 'string' || typeof row.savedAt !== 'string') {
+      throw new Error('Favorite recipe was not available after insert')
+    }
+
+    return { recipeId: row.recipeId, savedAt: row.savedAt }
+  }
+
+  removeFavorite(recipeId: string): boolean {
+    const result = this.database.prepare('DELETE FROM favorite_recipes WHERE recipe_id = ?').run(recipeId)
     return result.changes === 1
   }
 

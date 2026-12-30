@@ -94,6 +94,18 @@ export const defaultMigrations: readonly Migration[] = [
       `)
     },
   },
+  {
+    version: 6,
+    name: 'add-favorite-recipes',
+    up: (database) => {
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS favorite_recipes (
+          recipe_id TEXT PRIMARY KEY NOT NULL,
+          saved_at TEXT NOT NULL
+        )
+      `)
+    },
+  },
 ]
 
 export function getSchemaVersion(database: DatabaseSync): number {

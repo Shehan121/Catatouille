@@ -30,6 +30,10 @@ function portion(name: IngredientName, quantity: number, unit: IngredientUnit): 
   return { ...ingredients[name], quantity, unit }
 }
 
+export function findRecipeTemplate(id: string): RecipeTemplate | undefined {
+  return recipeCatalog.find((recipe) => recipe.id === id)
+}
+
 export const recipeCatalog: RecipeTemplate[] = [
   {
     id: 'green-goddess-bowl',
