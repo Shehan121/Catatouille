@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import { CookingPot, LayoutDashboard, Refrigerator, Settings } from 'lucide-react'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { PantryDataPanel } from './features/data/PantryDataPanel'
+import { HistoryPanel } from './features/history/HistoryPanel'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
+import { RemoveItemDialog, type RemovalChoice } from './features/pantry/RemoveItemDialog'
 import { pantryApi } from './lib/api'
 import type {
   EquipmentOption,
   ExpiryNotification,
+  HistoryEntry,
   PantryItem,
   PantryItemDraft,
   RecipeSuggestion,
@@ -25,13 +28,14 @@ function getErrorMessage(error: unknown): string {
 }
 
 async function fetchDashboardData() {
-  const [pantryItems, equipment, notifications, recipes] = await Promise.all([
+  const [pantryItems, equipment, notifications, recipes, history] = await Promise.all([
     pantryApi.listPantry(),
     pantryApi.listEquipment(),
     pantryApi.listNotifications(),
     pantryApi.listRecipes(),
+    pantryApi.listHistory(),
   ])
-  return { pantryItems, equipment, notifications, recipes }
+  return { pantryItems, equipment, notifications, recipes, history }
 }
 
 function App() {
@@ -39,6 +43,7 @@ function App() {
   const [equipment, setEquipment] = useState<EquipmentOption[]>([])
   const [notifications, setNotifications] = useState<ExpiryNotification[]>([])
   const [recipes, setRecipes] = useState<RecipeSuggestion[]>([])
+  const [history, setHistory] = useState<HistoryEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingItem, setIsSavingItem] = useState(false)
   const [isSavingEquipment, setIsSavingEquipment] = useState(false)
@@ -46,6 +51,9 @@ function App() {
   const [formError, setFormError] = useState('')
   const [notice, setNotice] = useState('')
   const [editingItem, setEditingItem] = useState<PantryItem | null | undefined>(undefined)
+  const [removingItem, setRemovingItem] = useState<PantryItem | null>(null)
+  const [isRemoving, setIsRemoving] = useState(false)
+  const [removeError, setRemoveError] = useState('')
 
   async function refreshDashboard() {
     try {
@@ -54,6 +62,7 @@ function App() {
       setEquipment(data.equipment)
       setNotifications(data.notifications)
       setRecipes(data.recipes)
+      setHistory(data.history)
       setPageError('')
     } catch (error: unknown) {
       setPageError(getErrorMessage(error))
@@ -71,6 +80,7 @@ function App() {
         setEquipment(data.equipment)
         setNotifications(data.notifications)
         setRecipes(data.recipes)
+        setHistory(data.history)
       })
       .catch((error: unknown) => {
         if (active) setPageError(getErrorMessage(error))
@@ -104,15 +114,23 @@ function App() {
     }
   }
 
-  async function deleteItem(item: PantryItem) {
-    if (!window.confirm(`Remove ${item.name} from your pantry?`)) return
-
+  async function removeItem(item: PantryItem, choice: RemovalChoice) {
+    setRemoveError('')
+    setIsRemoving(true)
     try {
-      await pantryApi.deletePantryItem(item.id)
-      setNotice('Pantry item removed')
+      if (choice === 'unrecorded') {
+        await pantryApi.deletePantryItem(item.id)
+        setNotice('Pantry item removed')
+      } else {
+        await pantryApi.recordOutcome(item.id, choice)
+        setNotice(choice === 'consumed' ? `${item.name} recorded as used` : `${item.name} recorded as thrown away`)
+      }
+      setRemovingItem(null)
       await refreshDashboard()
     } catch (error: unknown) {
-      setPageError(getErrorMessage(error))
+      setRemoveError(getErrorMessage(error))
+    } finally {
+      setIsRemoving(false)
     }
   }
 
@@ -178,10 +196,17 @@ function App() {
             setFormError('')
             setEditingItem(item)
           }}
-          onDeleteItem={(item) => void deleteItem(item)}
+          onDeleteItem={(item) => {
+            setRemoveError('')
+            setRemovingItem(item)
+          }}
           onSaveEquipment={(names) => void saveEquipment(names)}
           onRetry={() => void refreshDashboard()}
         >
+          <HistoryPanel
+            history={history}
+            emptyMessage="Nothing recorded yet. When you remove an item, say whether you used it or threw it away."
+          />
           <PantryDataPanel
             onImported={(message) => {
               setNotice(message)
@@ -197,6 +222,15 @@ function App() {
             error={formError}
             onClose={() => setEditingItem(undefined)}
             onSubmit={(input) => void saveItem(input)}
+          />
+        )}
+        {removingItem && (
+          <RemoveItemDialog
+            item={removingItem}
+            isSaving={isRemoving}
+            error={removeError}
+            onClose={() => setRemovingItem(null)}
+            onChoose={(choice) => void removeItem(removingItem, choice)}
           />
         )}
         {notice && (

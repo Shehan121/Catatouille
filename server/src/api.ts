@@ -6,6 +6,7 @@ import {
   pantryExportFormat,
   pantryExportVersion,
   pantryImportSchema,
+  recordOutcomeSchema,
   updateEquipmentSchema,
   updatePantryItemSchema,
 } from './schemas.js'
@@ -135,6 +136,11 @@ async function handleRequest(
     return
   }
 
+  if (url.pathname === '/api/history' && request.method === 'GET') {
+    sendJson(response, 200, { history: store.listHistory() })
+    return
+  }
+
   if (url.pathname === '/api/export' && request.method === 'GET') {
     const exportedAt = new Date().toISOString()
     sendJson(response, 200, {
@@ -191,6 +197,26 @@ async function handleRequest(
     sendJson(response, 200, {
       recipes: getRecipeSuggestions(store.list(), equipment),
     })
+    return
+  }
+
+  const outcomeMatch = url.pathname.match(/^\/api\/pantry\/([^/]+)\/outcome$/)
+  if (outcomeMatch && request.method === 'POST') {
+    const body = await readJsonBody(request)
+    const result = recordOutcomeSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Outcome must be consumed or discarded')
+      return
+    }
+
+    const recorded = store.recordOutcome(decodeItemId(outcomeMatch[1]), result.data.outcome)
+    if (recorded.status === 'not-found') {
+      sendJson(response, 404, { error: 'Pantry item not found' })
+    } else if (recorded.status === 'conflict') {
+      sendJson(response, 409, { error: `This item was already recorded as ${recorded.entry.outcome}` })
+    } else {
+      sendJson(response, recorded.status === 'recorded' ? 201 : 200, { entry: recorded.entry })
+    }
     return
   }
 

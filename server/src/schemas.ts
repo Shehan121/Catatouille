@@ -35,6 +35,12 @@ export const updateEquipmentSchema = z.object({
     .refine((names) => new Set(names).size === names.length, 'Equipment names must be unique'),
 }).strict()
 
+export const pantryOutcomes = ['consumed', 'discarded'] as const
+
+export const recordOutcomeSchema = z.object({ outcome: z.enum(pantryOutcomes) }).strict()
+
+export type PantryOutcome = typeof pantryOutcomes[number]
+
 export const pantryExportFormat = 'catatouille-pantry'
 export const pantryExportVersion = 1
 export const maxImportItems = 5_000

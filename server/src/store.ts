@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { equipmentOptions, isEquipmentName, type EquipmentName } from './catalog.js'
 import { isPantryCategory, normalizeCategoryValue, type PantryCategory } from './categories.js'
-import type { CreatePantryItem, PantryImport, UpdatePantryItem } from './schemas.js'
+import {
+  pantryOutcomes,
+  type CreatePantryItem,
+  type PantryImport,
+  type PantryOutcome,
+  type UpdatePantryItem,
+} from './schemas.js'
 
 export type PantryItem = {
   id: string
@@ -23,6 +29,21 @@ export type KitchenEquipment = {
   name: EquipmentName
   enabled: boolean
 }
+
+export type HistoryEntry = {
+  id: string
+  name: string
+  amount: string
+  category: string
+  useBy: string | null
+  outcome: PantryOutcome
+  recordedAt: string
+}
+
+export type OutcomeResult =
+  | { status: 'recorded' | 'already-recorded'; entry: HistoryEntry }
+  | { status: 'conflict'; entry: HistoryEntry }
+  | { status: 'not-found' }
 
 export const duplicateModes = ['report', 'skip', 'keep'] as const
 export type DuplicateMode = typeof duplicateModes[number]
@@ -75,6 +96,35 @@ function mapPantryRow(row: Record<string, unknown>): PantryItem {
   }
 }
 
+function mapHistoryRow(row: Record<string, unknown>): HistoryEntry {
+  const useBy = row.useBy
+  if (useBy !== null && typeof useBy !== 'string') {
+    throw new Error('Unexpected value for history field "useBy"')
+  }
+  const outcome = pantryOutcomes.find((option) => option === row.outcome)
+  if (!outcome) throw new Error('Unexpected outcome in pantry history')
+
+  return {
+    id: readText(row, 'id'),
+    name: readText(row, 'name'),
+    amount: readText(row, 'amount'),
+    category: readText(row, 'category'),
+    useBy,
+    outcome,
+    recordedAt: readText(row, 'recordedAt'),
+  }
+}
+
+const historyColumns = `
+  item_id AS id,
+  name,
+  amount,
+  category,
+  use_by AS useBy,
+  outcome,
+  recorded_at AS recordedAt
+`
+
 const itemColumns = `
   id,
   name,
@@ -105,6 +155,18 @@ export class PantryStore {
       CREATE TABLE IF NOT EXISTS kitchen_equipment (
         name TEXT PRIMARY KEY NOT NULL,
         enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1))
+      )
+    `)
+    // Keyed by the original item id, so one item can never have two outcomes.
+    this.database.exec(`
+      CREATE TABLE IF NOT EXISTS pantry_history (
+        item_id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        amount TEXT NOT NULL,
+        category TEXT NOT NULL,
+        use_by TEXT,
+        outcome TEXT NOT NULL CHECK (outcome IN ('consumed', 'discarded')),
+        recorded_at TEXT NOT NULL
       )
     `)
 
@@ -224,6 +286,49 @@ export class PantryStore {
   delete(id: string): boolean {
     const result = this.database.prepare('DELETE FROM pantry_items WHERE id = ?').run(id)
     return result.changes === 1
+  }
+
+  /** Moves an item from the active pantry into the history in one step. */
+  recordOutcome(id: string, outcome: PantryOutcome): OutcomeResult {
+    return this.transaction<OutcomeResult>(() => {
+      const recorded = this.getHistoryEntry(id)
+      if (recorded) {
+        return {
+          status: recorded.outcome === outcome ? 'already-recorded' : 'conflict',
+          entry: recorded,
+        }
+      }
+
+      const item = this.get(id)
+      if (!item) return { status: 'not-found' }
+
+      this.database
+        .prepare(`
+          INSERT INTO pantry_history (item_id, name, amount, category, use_by, outcome, recorded_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `)
+        .run(id, item.name, item.amount, item.category, item.useBy, outcome, new Date().toISOString())
+      this.delete(id)
+
+      const entry = this.getHistoryEntry(id)
+      if (!entry) throw new Error('History entry was not available after insert')
+      return { status: 'recorded', entry }
+    })
+  }
+
+  /** Newest first. */
+  listHistory(): HistoryEntry[] {
+    return this.database
+      .prepare(`SELECT ${historyColumns} FROM pantry_history ORDER BY recorded_at DESC, rowid DESC`)
+      .all()
+      .map(mapHistoryRow)
+  }
+
+  private getHistoryEntry(id: string): HistoryEntry | undefined {
+    const row = this.database
+      .prepare(`SELECT ${historyColumns} FROM pantry_history WHERE item_id = ?`)
+      .get(id)
+    return row ? mapHistoryRow(row) : undefined
   }
 
   listEquipment(): KitchenEquipment[] {

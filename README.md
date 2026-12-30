@@ -57,7 +57,7 @@ npm run test:e2e
 
 The browser tests start their own frontend and API and use an in-memory SQLite database, so they do not touch `data/catatouille.sqlite`.
 
-The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, plus `GET /api/notifications` and `GET /api/recipes`. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
+The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, plus `GET /api/notifications` and `GET /api/recipes`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
 
 ## Project structure
 
@@ -69,6 +69,7 @@ src/
   features/
     dashboard/    Dashboard screen and styles
     data/         Pantry export and import
+    history/      Food history list
     pantry/       Pantry item form
   lib/api.ts      Frontend API client
   App.tsx         App shell and navigation

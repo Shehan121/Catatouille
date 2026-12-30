@@ -22,6 +22,18 @@ export type EquipmentOption = {
   enabled: boolean
 }
 
+export type PantryOutcome = 'consumed' | 'discarded'
+
+export type HistoryEntry = {
+  id: string
+  name: string
+  amount: string
+  category: string
+  useBy: string | null
+  outcome: PantryOutcome
+  recordedAt: string
+}
+
 export type PantryExport = {
   format: string
   version: number

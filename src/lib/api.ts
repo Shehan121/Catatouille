@@ -2,11 +2,13 @@ import type {
   DuplicateMode,
   EquipmentOption,
   ExpiryNotification,
+  HistoryEntry,
   ImportDuplicate,
   ImportSummary,
   PantryExport,
   PantryItem,
   PantryItemDraft,
+  PantryOutcome,
   RecipeSuggestion,
 } from '../types'
 
@@ -83,6 +85,19 @@ export const pantryApi = {
 
   async deletePantryItem(id: string): Promise<void> {
     await request<void>(`/api/pantry/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  },
+
+  async recordOutcome(id: string, outcome: PantryOutcome): Promise<HistoryEntry> {
+    const result = await request<{ entry: HistoryEntry }>(
+      `/api/pantry/${encodeURIComponent(id)}/outcome`,
+      { method: 'POST', body: JSON.stringify({ outcome }) },
+    )
+    return result.entry
+  },
+
+  async listHistory(): Promise<HistoryEntry[]> {
+    const result = await request<{ history: HistoryEntry[] }>('/api/history')
+    return result.history
   },
 
   async listEquipment(): Promise<EquipmentOption[]> {

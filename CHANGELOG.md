@@ -12,6 +12,8 @@ local API and database file.
 
 - Pantry export and validated, all-or-nothing import, with duplicates reported
   before anything is written (#10).
+- Food history: removing an item asks whether it was used or thrown away, and
+  keeps a record of it (#23).
 
 ### In review
 
