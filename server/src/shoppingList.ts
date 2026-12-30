@@ -37,24 +37,8 @@ function mapShoppingRow(row: Record<string, unknown>, recipes: string[]): Shoppi
 }
 
 export class ShoppingListStore {
-  constructor(private readonly database: DatabaseSync) {
-    this.database.exec(`
-      CREATE TABLE IF NOT EXISTS shopping_items (
-        id TEXT PRIMARY KEY NOT NULL,
-        name TEXT NOT NULL,
-        unit TEXT NOT NULL,
-        quantity REAL NOT NULL CHECK (quantity > 0),
-        purchased INTEGER NOT NULL DEFAULT 0 CHECK (purchased IN (0, 1)),
-        created_at TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS shopping_item_recipes (
-        item_id TEXT NOT NULL REFERENCES shopping_items (id) ON DELETE CASCADE,
-        recipe_id TEXT NOT NULL,
-        recipe_name TEXT NOT NULL,
-        PRIMARY KEY (item_id, recipe_id)
-      );
-    `)
-  }
+  /** The tables come from migrations.ts, which PantryStore runs first. */
+  constructor(private readonly database: DatabaseSync) {}
 
   list(): ShoppingItem[] {
     const recipesByItem = new Map<string, string[]>()

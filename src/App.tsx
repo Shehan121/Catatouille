@@ -55,7 +55,7 @@ async function fetchDashboardData() {
   const [
     pantryItems,
     equipment,
-    notifications,
+    notificationFeed,
     reminderSettings,
     recipes,
     shoppingItems,
@@ -64,7 +64,7 @@ async function fetchDashboardData() {
   ] = await Promise.all([
     pantryApi.listPantry(),
     pantryApi.listEquipment(),
-    pantryApi.listNotifications(),
+    pantryApi.listNotificationFeed(),
     pantryApi.getReminderSettings(),
     pantryApi.listRecipes(),
     pantryApi.listShoppingItems(),
@@ -74,7 +74,8 @@ async function fetchDashboardData() {
   return {
     pantryItems,
     equipment,
-    notifications,
+    notifications: notificationFeed.notifications,
+    today: notificationFeed.today,
     reminderSettings,
     recipes,
     shoppingItems,
@@ -105,6 +106,7 @@ function App() {
   const [pantryItems, setPantryItems] = useState<PantryItem[]>([])
   const [equipment, setEquipment] = useState<EquipmentOption[]>([])
   const [notifications, setNotifications] = useState<ExpiryNotification[]>([])
+  const [today, setToday] = useState<string | undefined>(undefined)
   const [leadDays, setLeadDays] = useState(3)
   const [notificationState, setNotificationState] = useState(getNotificationState)
   const [recipes, setRecipes] = useState<RecipeSuggestion[]>([])
@@ -148,6 +150,7 @@ function App() {
       setPantryItems(data.pantryItems)
       setEquipment(data.equipment)
       setNotifications(data.notifications)
+      setToday(data.today)
       setLeadDays(data.reminderSettings.leadDays)
       setRecipes(data.recipes)
       setFavorites(data.favorites)
@@ -218,10 +221,12 @@ function App() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       const refresh = latestRefresh.current
-      void pantryApi.listNotifications()
+      void pantryApi.listNotificationFeed()
         .then((latest) => {
           // A change or reload since this check started has newer data.
-          if (refresh === latestRefresh.current) setNotifications(latest)
+          if (refresh !== latestRefresh.current) return
+          setNotifications(latest.notifications)
+          setToday(latest.today)
         })
         .catch((error: unknown) => {
           // A missed background check is not worth interrupting the user; the next one retries.
@@ -504,6 +509,8 @@ function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#overview">Skip to main content</a>
+
       <aside className="sidebar">
         <a className="brand" href="#overview" aria-label="Catatouille home">
           <CookingPot size={20} strokeWidth={1.7} aria-hidden="true" />
@@ -540,6 +547,7 @@ function App() {
           pantryItems={pantryItems}
           equipment={equipment}
           notifications={notifications}
+          today={today}
           leadDays={leadDays}
           notificationState={notificationState}
           recipes={recipes}

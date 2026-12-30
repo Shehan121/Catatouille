@@ -2,10 +2,15 @@ import { expect, test, type Page } from '@playwright/test'
 
 const createdIds: string[] = []
 
+function dateInDays(daysFromToday: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + daysFromToday)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, '0')}`
+}
+
 async function createItem(page: Page, name: string, daysFromToday: number | null): Promise<void> {
-  const useBy = daysFromToday === null
-    ? null
-    : new Date(Date.now() + daysFromToday * 86_400_000).toISOString().slice(0, 10)
+  const useBy = daysFromToday === null ? null : dateInDays(daysFromToday)
   const response = await page.request.post('/api/pantry', {
     data: { name, amount: '1', category: 'Other', useBy },
   })
