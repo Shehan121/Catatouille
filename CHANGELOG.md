@@ -23,6 +23,9 @@ local API and database file.
 
 ### In review
 
+- Guided setup for a new kitchen: choose equipment and starter items in two steps
+  that never block the page, plus next steps in the empty pantry and recipe
+  sections (#30).
 - Print and share for recipe ideas, with what you have, what you need and optional
   extras. Shared text holds the recipe only: no link, and no pantry item names,
   amounts or dates (#32).

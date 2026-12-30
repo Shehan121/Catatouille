@@ -43,6 +43,9 @@ type DashboardPageProps = {
   onTogglePurchased: (item: ShoppingItem) => void
   onRemoveShoppingItem: (item: ShoppingItem) => void
   onNotice: (message: string) => void
+  setupPanel?: ReactNode
+  /** Left out while setup is already on the page. */
+  onStartSetup?: () => void
   onRetry: () => void
   loadFailed?: boolean
   isRetrying?: boolean
@@ -87,6 +90,8 @@ export function DashboardPage({
   onTogglePurchased,
   onRemoveShoppingItem,
   onNotice,
+  setupPanel,
+  onStartSetup,
   onRetry,
   loadFailed = false,
   isRetrying = false,
@@ -185,6 +190,8 @@ export function DashboardPage({
         </div>
       )}
 
+      {setupPanel}
+
       <section className="summary-row" aria-label="Kitchen summary">
         <div className="summary-item">
           <strong>{loadFailed ? '–' : pantryItems.length}</strong>
@@ -282,7 +289,17 @@ export function DashboardPage({
           ) : loadFailed ? (
             <p className="empty-note">Your pantry could not be loaded</p>
           ) : pantryItems.length === 0 ? (
-            <p className="empty-note">Your pantry is empty. Add an item to get started.</p>
+            <>
+              <p className="empty-note">Your pantry is empty. Add an item to get started.</p>
+              <div className="empty-actions">
+                <button className="secondary-button" type="button" onClick={onAddItem}>Add your first item</button>
+                {onStartSetup && (
+                  <button className="secondary-button" type="button" onClick={onStartSetup}>
+                    Use guided setup
+                  </button>
+                )}
+              </div>
+            </>
           ) : filteredPantryItems.length === 0 ? (
             <p className="empty-note" role="status">
               No pantry items match these filters.
@@ -426,11 +443,23 @@ export function DashboardPage({
           </div>
         </div>
         {recipes.length === 0 ? (
-          <p className="empty-note">
-            {loadFailed
-              ? 'Recipe ideas could not be loaded'
-              : 'Add pantry items and choose your equipment to see recipe ideas'}
-          </p>
+          <>
+            <p className="empty-note">
+              {loadFailed
+                ? 'Recipe ideas could not be loaded'
+                : isLoading
+                  ? 'Loading recipe ideas'
+                  : pantryItems.length === 0
+                    ? 'Add pantry items and choose your equipment to see recipe ideas'
+                    : 'No recipe uses your pantry items and equipment yet'}
+            </p>
+            {!loadFailed && !isLoading && (
+              <div className="empty-actions">
+                <button className="secondary-button" type="button" onClick={onAddItem}>Add a pantry item</button>
+                <a href="#kitchen">Choose your equipment</a>
+              </div>
+            )}
+          </>
         ) : (
           <div className="recipe-list">
             {recipes.map((recipe, index) => (

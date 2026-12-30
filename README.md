@@ -61,6 +61,10 @@ Browser notifications are switched on per device in the "Use soon" panel. They n
 
 The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, `GET` and `PUT /api/reminder-settings`, `GET /api/shopping-list`, `POST /api/shopping-list/recipes`, and `PATCH` and `DELETE` under `/api/shopping-list`, plus `GET /api/notifications` and `GET /api/recipes`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `POST /api/pantry/bulk` removes or updates several items at once and lists the ones it could not change. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
 
+## Guided setup
+
+A new kitchen, with no pantry items and no food history, offers a two-step setup above the dashboard. Nothing is saved until the last step, and then equipment and starter items are saved together. Whether it was finished or dismissed is remembered per browser under the `catatouille.setup` key in local storage. An empty pantry can start it again. The starter items are in `src/features/setup/starterItems.ts`.
+
 ## Printing and sharing recipes
 
 Each recipe idea has Print and Share buttons. Share opens the device's share sheet. Where there is none it copies the text, and where copying is blocked, such as on plain `http`, it shows the text to copy by hand. The text lists the recipe's ingredients as "Already have", "Still need" and "Optional". It uses the recipe's own ingredient names, never your pantry entries, their amounts or dates, and it has no link to your server.
@@ -82,6 +86,7 @@ src/
     history/      Food history list
     pantry/       Pantry item form, removal and bulk changes
     recipes/      Recipe ingredient list, print sheet and sharing
+    setup/        Guided setup for a new kitchen
     shopping/     Shopping list
     reminders/    Reminder lead time and notification settings
   lib/api.ts      Frontend API client

@@ -6,6 +6,8 @@ import { HistoryPanel } from './features/history/HistoryPanel'
 import { BulkRemoveDialog, BulkUpdateDialog, type BulkReport } from './features/pantry/BulkDialogs'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
 import { RemoveItemDialog, type RemovalChoice } from './features/pantry/RemoveItemDialog'
+import { SetupPanel } from './features/setup/SetupPanel'
+import { readSetupRecord, saveSetupRecord, type SetupRecord } from './features/setup/setupRecord'
 import { ApiError, pantryApi } from './lib/api'
 import {
   deliverReminders,
@@ -114,6 +116,10 @@ function App() {
   const [isSavingBulk, setIsSavingBulk] = useState(false)
   const [bulkError, setBulkError] = useState('')
   const [bulkReport, setBulkReport] = useState<BulkReport | null>(null)
+  const [setupRecord, setSetupRecord] = useState(readSetupRecord)
+  const [isSetupOpen, setIsSetupOpen] = useState(false)
+  const [isSavingSetup, setIsSavingSetup] = useState(false)
+  const [setupError, setSetupError] = useState('')
   const latestRefresh = useRef(0)
   // State updates arrive too late to stop a fast second click, so track this in a ref.
   const inFlight = useRef(new Set<string>())
@@ -353,6 +359,43 @@ function App() {
     })
   }
 
+  function closeSetup(record: SetupRecord) {
+    saveSetupRecord(record)
+    setSetupRecord(record)
+    setSetupError('')
+    setIsSetupOpen(false)
+    // The button that was pressed is gone now.
+    window.setTimeout(() => document.getElementById('pantry-heading')?.focus())
+  }
+
+  function finishSetup(enabledTools: string[], items: PantryItemDraft[]) {
+    return runOnce('setup', async () => {
+      setSetupError('')
+      setIsSavingSetup(true)
+      try {
+        // An import saves everything or nothing, and skipping duplicates makes a retry safe.
+        const { importedCount } = await pantryApi.importPantry(JSON.stringify({
+          format: 'catatouille-pantry',
+          version: 1,
+          items,
+          equipment: enabledTools,
+        }), 'skip')
+        const added = importedCount === 0
+          ? ''
+          : `, with ${importedCount} ${importedCount === 1 ? 'item' : 'items'} added`
+        applyChange(`Your kitchen is set up${added}`, () => {
+          setEquipment((tools) => tools.map((tool) => ({ ...tool, enabled: enabledTools.includes(tool.name) })))
+        })
+        closeSetup('completed')
+      } catch (error: unknown) {
+        setSetupError(`Your setup was not saved. ${getErrorMessage(error)}`)
+        resyncQuietly()
+      } finally {
+        setIsSavingSetup(false)
+      }
+    })
+  }
+
   function changeShoppingList(failure: string, work: () => Promise<void>) {
     return runOnce('shopping', async () => {
       setIsSavingShopping(true)
@@ -416,6 +459,9 @@ function App() {
       }
     })
   }
+
+  const isNewKitchen = hasLoaded && pantryItems.length === 0 && history.length === 0
+  const showsSetup = isSetupOpen || (setupRecord === null && isNewKitchen)
 
   return (
     <div className="app-shell">
@@ -487,6 +533,18 @@ function App() {
           onTogglePurchased={(item) => void togglePurchased(item)}
           onRemoveShoppingItem={(item) => void removeShoppingItem(item)}
           onNotice={setNotice}
+          setupPanel={showsSetup && (
+            <SetupPanel
+              equipment={equipment}
+              isOpen={isSetupOpen}
+              isSaving={isSavingSetup}
+              error={setupError}
+              onOpen={() => setIsSetupOpen(true)}
+              onDismiss={() => closeSetup('dismissed')}
+              onFinish={(enabledTools, items) => void finishSetup(enabledTools, items)}
+            />
+          )}
+          onStartSetup={showsSetup ? undefined : () => setIsSetupOpen(true)}
           onRetry={() => pageError?.retry()}
         >
           <HistoryPanel
