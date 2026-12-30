@@ -486,6 +486,7 @@ function App() {
           onAddRecipeToList={(recipeId) => void addRecipeToShoppingList(recipeId)}
           onTogglePurchased={(item) => void togglePurchased(item)}
           onRemoveShoppingItem={(item) => void removeShoppingItem(item)}
+          onNotice={setNotice}
           onRetry={() => pageError?.retry()}
         >
           <HistoryPanel

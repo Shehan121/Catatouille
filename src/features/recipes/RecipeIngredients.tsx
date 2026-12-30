@@ -14,6 +14,9 @@ export function RecipeIngredients({ recipe }: { recipe: RecipeSuggestion }) {
           Also needs: {missing.map(({ label, amount }) => `${label} (${amount})`).join(' · ')}
         </span>
       )}
+      {recipe.optionalIngredients.length > 0 && (
+        <span className="recipe-tools">Optional: {recipe.optionalIngredients.join(' · ')}</span>
+      )}
     </>
   )
 }

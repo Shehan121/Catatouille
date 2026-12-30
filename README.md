@@ -61,9 +61,13 @@ Browser notifications are switched on per device in the "Use soon" panel. They n
 
 The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, `GET` and `PUT /api/reminder-settings`, `GET /api/shopping-list`, `POST /api/shopping-list/recipes`, and `PATCH` and `DELETE` under `/api/shopping-list`, plus `GET /api/notifications` and `GET /api/recipes`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `POST /api/pantry/bulk` removes or updates several items at once and lists the ones it could not change. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
 
+## Printing and sharing recipes
+
+Each recipe idea has Print and Share buttons. Share opens the device's share sheet. Where there is none it copies the text, and where copying is blocked, such as on plain `http`, it shows the text to copy by hand. The text lists the recipe's ingredients as "Already have", "Still need" and "Optional". It uses the recipe's own ingredient names, never your pantry entries, their amounts or dates, and it has no link to your server.
+
 ## Adding a recipe
 
-Recipes live in `server/src/catalog.ts` and use foods from `server/src/ingredients.ts`, which holds the names that match pantry items, typical calories per 100 g, and the weight of units such as a slice. Calories per serving are calculated from the quantities, so they are never typed in by hand. They are approximate: food values are typical figures, and brands and varieties differ.
+Recipes live in `server/src/catalog.ts` and use foods from `server/src/ingredients.ts`, which holds the names that match pantry items, typical calories per 100 g, and the weight of units such as a slice. Calories per serving are calculated from the quantities, so they are never typed in by hand. `optionalIngredients` lists extras that are shown but not matched, counted or added to shopping lists. They are approximate: food values are typical figures, and brands and varieties differ.
 
 ## Project structure
 
@@ -77,7 +81,7 @@ src/
     data/         Pantry export and import
     history/      Food history list
     pantry/       Pantry item form, removal and bulk changes
-    recipes/      Recipe ingredient list
+    recipes/      Recipe ingredient list, print sheet and sharing
     shopping/     Shopping list
     reminders/    Reminder lead time and notification settings
   lib/api.ts      Frontend API client

@@ -12,6 +12,7 @@ import type {
 } from '../../types'
 import { ReminderSettingsForm } from '../reminders/ReminderSettingsForm'
 import { PantrySelectionBar } from '../pantry/PantrySelectionBar'
+import { RecipeActions } from '../recipes/RecipeActions'
 import { RecipeIngredients } from '../recipes/RecipeIngredients'
 import { ShoppingListPanel } from '../shopping/ShoppingListPanel'
 import './dashboard.css'
@@ -41,6 +42,7 @@ type DashboardPageProps = {
   onAddRecipeToList: (recipeId: string) => void
   onTogglePurchased: (item: ShoppingItem) => void
   onRemoveShoppingItem: (item: ShoppingItem) => void
+  onNotice: (message: string) => void
   onRetry: () => void
   loadFailed?: boolean
   isRetrying?: boolean
@@ -84,6 +86,7 @@ export function DashboardPage({
   onAddRecipeToList,
   onTogglePurchased,
   onRemoveShoppingItem,
+  onNotice,
   onRetry,
   loadFailed = false,
   isRetrying = false,
@@ -442,17 +445,20 @@ export function DashboardPage({
                       Equipment: {recipe.requiredEquipment.join(' · ')}
                     </span>
                   )}
-                  {recipe.missingIngredients.length > 0 && (
-                    <button
-                      className="secondary-button add-to-list"
-                      type="button"
-                      disabled={isSavingShopping}
-                      onClick={() => onAddRecipeToList(recipe.id)}
-                      aria-label={`Add missing ingredients for ${recipe.name} to shopping list`}
-                    >
-                      Add missing to list
-                    </button>
-                  )}
+                  <div className="recipe-actions">
+                    {recipe.missingIngredients.length > 0 && (
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        disabled={isSavingShopping}
+                        onClick={() => onAddRecipeToList(recipe.id)}
+                        aria-label={`Add missing ingredients for ${recipe.name} to shopping list`}
+                      >
+                        Add missing to list
+                      </button>
+                    )}
+                    <RecipeActions recipe={recipe} onNotice={onNotice} />
+                  </div>
                 </div>
                 <div className="recipe-meta">
                   <span><Clock3 size={15} strokeWidth={1.6} aria-hidden="true" /> {recipe.minutes} min</span>

@@ -99,6 +99,7 @@ export type RecipeSuggestion = {
   matchedIngredients: string[]
   missingIngredients: string[]
   ingredients: Array<{ label: string; amount: string; pantryItem: string | null }>
+  optionalIngredients: string[]
   servings: number
   requiredEquipment: string[]
   minutes: number

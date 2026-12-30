@@ -23,6 +23,9 @@ local API and database file.
 
 ### In review
 
+- Print and share for recipe ideas, with what you have, what you need and optional
+  extras. Shared text holds the recipe only: no link, and no pantry item names,
+  amounts or dates (#32).
 - Bulk pantry updates: select several items to remove them, or to change their
   category or use-by date, in one confirmed step that names any item it could not
   change (#31).

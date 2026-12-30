@@ -25,6 +25,7 @@ export type RecipeSuggestion = {
   missingIngredients: string[]
   /** Every ingredient in recipe order, with the pantry item that covers it, if any. */
   ingredients: Array<{ label: string; amount: string; pantryItem: string | null }>
+  optionalIngredients: string[]
   servings: number
   requiredEquipment: EquipmentName[]
   minutes: number
@@ -283,6 +284,7 @@ export function getRecipeSuggestions(
           matchedIngredients,
           missingIngredients,
           ingredients,
+          optionalIngredients: recipe.optionalIngredients ?? [],
           servings: recipe.servings,
           requiredEquipment: recipe.requiredEquipment,
           minutes: recipe.minutes,
