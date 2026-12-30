@@ -4,6 +4,7 @@ import { recipeCatalog } from './catalog.js'
 import { getExpiryNotifications, getMissingIngredients, getRecipeSuggestions } from './services.js'
 import {
   addRecipeToShoppingListSchema,
+  bulkPantrySchema,
   createPantryItemSchema,
   pantryExportFormat,
   pantryExportVersion,
@@ -17,6 +18,7 @@ import {
 import { duplicateModes, PantryStore } from './store.js'
 
 const maxBodyBytes = 16_384
+const maxBulkBytes = 1024 * 1024
 const maxImportBytes = 2 * 1024 * 1024
 
 class RequestError extends Error {
@@ -120,6 +122,18 @@ async function handleRequest(
 
     const item = store.create(result.data)
     sendJson(response, 201, { item }, { location: `/api/pantry/${item.id}` })
+    return
+  }
+
+  if (url.pathname === '/api/pantry/bulk' && request.method === 'POST') {
+    const body = await readJsonBody(request, maxBulkBytes)
+    const result = bulkPantrySchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Invalid bulk change. Nothing was changed')
+      return
+    }
+
+    sendJson(response, 200, store.applyToMany(result.data))
     return
   }
 

@@ -3,6 +3,7 @@ import { CookingPot, LayoutDashboard, Refrigerator, Settings, ShoppingBasket } f
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { PantryDataPanel } from './features/data/PantryDataPanel'
 import { HistoryPanel } from './features/history/HistoryPanel'
+import { BulkRemoveDialog, BulkUpdateDialog, type BulkReport } from './features/pantry/BulkDialogs'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
 import { RemoveItemDialog, type RemovalChoice } from './features/pantry/RemoveItemDialog'
 import { ApiError, pantryApi } from './lib/api'
@@ -14,6 +15,7 @@ import {
 } from './lib/reminderNotifications'
 import type {
   AddRecipeSummary,
+  BulkRequest,
   EquipmentOption,
   ExpiryNotification,
   HistoryEntry,
@@ -77,6 +79,13 @@ function describeAddedRecipe({ added, combined, alreadyListed }: AddRecipeSummar
     : 'Your pantry already has everything for this recipe'
 }
 
+function describeBulkChange(change: BulkRequest, count: number): string {
+  const items = `${count} ${count === 1 ? 'item' : 'items'}`
+  if (change.action === 'update') return `${items} updated`
+  if (change.outcome === null) return `${items} removed`
+  return `${items} recorded as ${change.outcome === 'consumed' ? 'used' : 'thrown away'}`
+}
+
 function App() {
   const [pantryItems, setPantryItems] = useState<PantryItem[]>([])
   const [equipment, setEquipment] = useState<EquipmentOption[]>([])
@@ -100,6 +109,11 @@ function App() {
   const [removingItem, setRemovingItem] = useState<PantryItem | null>(null)
   const [isRemoving, setIsRemoving] = useState(false)
   const [removeError, setRemoveError] = useState('')
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
+  const [bulkEdit, setBulkEdit] = useState<{ action: BulkRequest['action']; items: PantryItem[] } | null>(null)
+  const [isSavingBulk, setIsSavingBulk] = useState(false)
+  const [bulkError, setBulkError] = useState('')
+  const [bulkReport, setBulkReport] = useState<BulkReport | null>(null)
   const latestRefresh = useRef(0)
   // State updates arrive too late to stop a fast second click, so track this in a ref.
   const inFlight = useRef(new Set<string>())
@@ -290,6 +304,55 @@ function App() {
     })
   }
 
+  function openBulkEdit(action: BulkRequest['action'], items: PantryItem[]) {
+    setBulkError('')
+    setBulkReport(null)
+    setBulkEdit({ action, items })
+  }
+
+  function changeSelected(items: PantryItem[], change: BulkRequest) {
+    return runOnce('bulk', async () => {
+      setBulkError('')
+      setIsSavingBulk(true)
+      try {
+        const { succeeded, failed } = await pantryApi.changeManyItems(change)
+        const message = describeBulkChange(change, succeeded.length)
+        const changed = new Set(succeeded)
+        applyChange(message, () => {
+          setPantryItems((current) => change.action === 'remove'
+            ? current.filter((item) => !changed.has(item.id))
+            : current.map((item) => (changed.has(item.id) ? { ...item, ...change.changes } : item)))
+          if (change.action === 'remove') {
+            setNotifications((reminders) => reminders.filter((reminder) => !changed.has(reminder.itemId)))
+          }
+          setSelectedIds(new Set())
+        })
+        if (failed.length === 0) {
+          setBulkEdit(null)
+          return
+        }
+        // The dialog reports both halves, so a toast would only repeat the good one.
+        setNotice('')
+        const names = new Map(items.map((item) => [item.id, item.name]))
+        setBulkReport({
+          message,
+          failures: failed.map(({ id, reason }) => ({
+            id,
+            name: names.get(id) ?? 'Unknown item',
+            reason: reason === 'conflict'
+              ? 'already recorded with a different outcome'
+              : 'no longer in your pantry',
+          })),
+        })
+      } catch (error: unknown) {
+        setBulkError(getErrorMessage(error))
+        resyncQuietly()
+      } finally {
+        setIsSavingBulk(false)
+      }
+    })
+  }
+
   function changeShoppingList(failure: string, work: () => Promise<void>) {
     return runOnce('shopping', async () => {
       setIsSavingShopping(true)
@@ -410,6 +473,9 @@ function App() {
             setFormError('')
             setEditingItem(item)
           }}
+          selectedIds={selectedIds}
+          onSelectionChange={setSelectedIds}
+          onBulkEdit={openBulkEdit}
           onDeleteItem={(item) => {
             setRemoveError('')
             setRemovingItem(item)
@@ -451,6 +517,26 @@ function App() {
             error={removeError}
             onClose={() => setRemovingItem(null)}
             onChoose={(choice) => void removeItem(removingItem, choice)}
+          />
+        )}
+        {bulkEdit?.action === 'remove' && (
+          <BulkRemoveDialog
+            items={bulkEdit.items}
+            isSaving={isSavingBulk}
+            error={bulkError}
+            report={bulkReport}
+            onClose={() => setBulkEdit(null)}
+            onSubmit={(change) => void changeSelected(bulkEdit.items, change)}
+          />
+        )}
+        {bulkEdit?.action === 'update' && (
+          <BulkUpdateDialog
+            items={bulkEdit.items}
+            isSaving={isSavingBulk}
+            error={bulkError}
+            report={bulkReport}
+            onClose={() => setBulkEdit(null)}
+            onSubmit={(change) => void changeSelected(bulkEdit.items, change)}
           />
         )}
         {notice && (

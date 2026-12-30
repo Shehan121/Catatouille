@@ -4,6 +4,7 @@ import { equipmentOptions, isEquipmentName, type EquipmentName } from './catalog
 import { isPantryCategory, normalizeCategoryValue, type PantryCategory } from './categories.js'
 import {
   pantryOutcomes,
+  type BulkPantryRequest,
   type CreatePantryItem,
   type PantryImport,
   type PantryOutcome,
@@ -47,6 +48,13 @@ export type OutcomeResult =
   | { status: 'recorded' | 'already-recorded'; entry: HistoryEntry }
   | { status: 'conflict'; entry: HistoryEntry }
   | { status: 'not-found' }
+
+export type BulkFailureReason = 'not-found' | 'conflict'
+
+export type BulkResult = {
+  succeeded: string[]
+  failed: Array<{ id: string; reason: BulkFailureReason }>
+}
 
 export const duplicateModes = ['report', 'skip', 'keep'] as const
 export type DuplicateMode = typeof duplicateModes[number]
@@ -305,30 +313,57 @@ export class PantryStore {
 
   /** Moves an item from the active pantry into the history in one step. */
   recordOutcome(id: string, outcome: PantryOutcome): OutcomeResult {
-    return this.transaction<OutcomeResult>(() => {
-      const recorded = this.getHistoryEntry(id)
-      if (recorded) {
-        return {
-          status: recorded.outcome === outcome ? 'already-recorded' : 'conflict',
-          entry: recorded,
-        }
+    return this.transaction<OutcomeResult>(() => this.moveToHistory(id, outcome))
+  }
+
+  /**
+   * Applies one change to many items. Items that are gone or already recorded
+   * differently are reported and skipped; an unexpected error undoes everything.
+   */
+  applyToMany(request: BulkPantryRequest): BulkResult {
+    return this.transaction<BulkResult>(() => {
+      const result: BulkResult = { succeeded: [], failed: [] }
+      for (const id of request.ids) {
+        const failure = this.applyToOne(id, request)
+        if (failure) result.failed.push({ id, reason: failure })
+        else result.succeeded.push(id)
       }
-
-      const item = this.get(id)
-      if (!item) return { status: 'not-found' }
-
-      this.database
-        .prepare(`
-          INSERT INTO pantry_history (item_id, name, amount, category, use_by, outcome, recorded_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `)
-        .run(id, item.name, item.amount, item.category, item.useBy, outcome, new Date().toISOString())
-      this.delete(id)
-
-      const entry = this.getHistoryEntry(id)
-      if (!entry) throw new Error('History entry was not available after insert')
-      return { status: 'recorded', entry }
+      return result
     })
+  }
+
+  private applyToOne(id: string, request: BulkPantryRequest): BulkFailureReason | null {
+    if (request.action === 'update') return this.update(id, request.changes) ? null : 'not-found'
+    if (request.outcome === null) return this.delete(id) ? null : 'not-found'
+
+    const { status } = this.moveToHistory(id, request.outcome)
+    return status === 'not-found' || status === 'conflict' ? status : null
+  }
+
+  /** Must run inside a transaction. */
+  private moveToHistory(id: string, outcome: PantryOutcome): OutcomeResult {
+    const recorded = this.getHistoryEntry(id)
+    if (recorded) {
+      return {
+        status: recorded.outcome === outcome ? 'already-recorded' : 'conflict',
+        entry: recorded,
+      }
+    }
+
+    const item = this.get(id)
+    if (!item) return { status: 'not-found' }
+
+    this.database
+      .prepare(`
+        INSERT INTO pantry_history (item_id, name, amount, category, use_by, outcome, recorded_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(id, item.name, item.amount, item.category, item.useBy, outcome, new Date().toISOString())
+    this.delete(id)
+
+    const entry = this.getHistoryEntry(id)
+    if (!entry) throw new Error('History entry was not available after insert')
+    return { status: 'recorded', entry }
   }
 
   /** Newest first. */

@@ -41,6 +41,35 @@ export const recordOutcomeSchema = z.object({ outcome: z.enum(pantryOutcomes) })
 
 export type PantryOutcome = typeof pantryOutcomes[number]
 
+/** As many items as one import can add, so a whole imported pantry can be changed at once. */
+export const maxBulkItems = 5_000
+
+const bulkItemIds = z
+  .array(z.string().min(1).max(120))
+  .min(1)
+  .max(maxBulkItems)
+  .refine((ids) => new Set(ids).size === ids.length, 'Item ids must be unique')
+
+export const bulkPantrySchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('remove'),
+    ids: bulkItemIds,
+    /** null removes the items without adding them to the food history. */
+    outcome: z.enum(pantryOutcomes).nullable(),
+  }).strict(),
+  z.object({
+    action: z.literal('update'),
+    ids: bulkItemIds,
+    changes: z
+      .object({ category: pantryItemFields.category, useBy: pantryItemFields.useBy })
+      .partial()
+      .strict()
+      .refine((value) => Object.keys(value).length > 0, 'At least one change is required'),
+  }).strict(),
+])
+
+export type BulkPantryRequest = z.infer<typeof bulkPantrySchema>
+
 export const pantryExportFormat = 'catatouille-pantry'
 export const pantryExportVersion = 1
 export const maxImportItems = 5_000

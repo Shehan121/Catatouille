@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { getCategoryDisplay } from '../../lib/categories'
 import { describeLeadTime, type NotificationState } from '../../lib/reminderNotifications'
 import type {
+  BulkRequest,
   EquipmentOption,
   ExpiryNotification,
   PantryItem,
@@ -10,6 +11,7 @@ import type {
   ShoppingItem,
 } from '../../types'
 import { ReminderSettingsForm } from '../reminders/ReminderSettingsForm'
+import { PantrySelectionBar } from '../pantry/PantrySelectionBar'
 import { RecipeIngredients } from '../recipes/RecipeIngredients'
 import { ShoppingListPanel } from '../shopping/ShoppingListPanel'
 import './dashboard.css'
@@ -30,6 +32,9 @@ type DashboardPageProps = {
   onAddItem: () => void
   onEditItem: (item: PantryItem) => void
   onDeleteItem: (item: PantryItem) => void
+  selectedIds: ReadonlySet<string>
+  onSelectionChange: (ids: ReadonlySet<string>) => void
+  onBulkEdit: (action: BulkRequest['action'], items: PantryItem[]) => void
   onSaveEquipment: (names: string[]) => void
   onSaveLeadDays: (leadDays: number) => void
   onToggleNotifications: () => void
@@ -70,6 +75,9 @@ export function DashboardPage({
   onAddItem,
   onEditItem,
   onDeleteItem,
+  selectedIds,
+  onSelectionChange,
+  onBulkEdit,
   onSaveEquipment,
   onSaveLeadDays,
   onToggleNotifications,
@@ -123,6 +131,15 @@ export function DashboardPage({
       return left.useBy.localeCompare(right.useBy) || left.name.localeCompare(right.name)
     })
   }, [category, expiryState, leadDays, pantryItems, search, sortBy])
+
+  // Only what is on screen counts, so a filter can never hide an item that is about to change.
+  const selectedItems = filteredPantryItems.filter((item) => selectedIds.has(item.id))
+
+  function toggleSelected(itemId: string) {
+    const next = new Set(selectedIds)
+    if (!next.delete(itemId)) next.add(itemId)
+    onSelectionChange(next)
+  }
 
   const hasActiveFilters =
     search.trim() !== '' || category !== 'All' || expiryState !== 'All' || sortBy !== 'useBy'
@@ -184,7 +201,7 @@ export function DashboardPage({
         <article className="pantry-panel" id="pantry">
           <div className="section-heading">
             <div>
-              <h2>Pantry</h2>
+              <h2 id="pantry-heading" tabIndex={-1}>Pantry</h2>
               <p>Search, filter and sort your items</p>
             </div>
             <span className="item-total">
@@ -250,6 +267,13 @@ export function DashboardPage({
               </button>
             </div>
           )}
+          {filteredPantryItems.length > 0 && (
+            <PantrySelectionBar
+              selectedItems={selectedItems}
+              onClear={() => onSelectionChange(new Set())}
+              onBulkEdit={onBulkEdit}
+            />
+          )}
           {isLoading ? (
             <p className="empty-note" role="status">Loading your pantry</p>
           ) : loadFailed ? (
@@ -264,6 +288,24 @@ export function DashboardPage({
           ) : (
             <div className="pantry-table" role="table" aria-label="Pantry items">
               <div className="pantry-table-head" role="row">
+                <span className="select-cell" role="columnheader">
+                  <input
+                    type="checkbox"
+                    aria-label={hasActiveFilters ? 'Select all shown items' : 'Select all items'}
+                    checked={selectedItems.length === filteredPantryItems.length}
+                    ref={(input) => {
+                      if (input) {
+                        input.indeterminate = selectedItems.length > 0
+                          && selectedItems.length < filteredPantryItems.length
+                      }
+                    }}
+                    onChange={() => onSelectionChange(new Set(
+                      selectedItems.length === filteredPantryItems.length
+                        ? []
+                        : filteredPantryItems.map((item) => item.id),
+                    ))}
+                  />
+                </span>
                 <span role="columnheader">Ingredient</span>
                 <span role="columnheader">Amount</span>
                 <span role="columnheader">Use by</span>
@@ -275,6 +317,14 @@ export function DashboardPage({
 
                 return (
                   <div className="pantry-row" role="row" key={item.id}>
+                    <span className="select-cell" role="cell">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${item.name}`}
+                        checked={selectedIds.has(item.id)}
+                        onChange={() => toggleSelected(item.id)}
+                      />
+                    </span>
                     <span className="ingredient-name" role="cell">
                       <CategoryIcon
                         size={17}

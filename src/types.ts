@@ -34,6 +34,17 @@ export type HistoryEntry = {
   recordedAt: string
 }
 
+export type BulkRequest =
+  | { action: 'remove'; ids: string[]; outcome: PantryOutcome | null }
+  | { action: 'update'; ids: string[]; changes: BulkChanges }
+
+export type BulkChanges = Partial<Pick<PantryItemDraft, 'category' | 'useBy'>>
+
+export type BulkResult = {
+  succeeded: string[]
+  failed: Array<{ id: string; reason: 'not-found' | 'conflict' }>
+}
+
 export type PantryExport = {
   format: string
   version: number

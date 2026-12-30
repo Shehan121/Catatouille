@@ -1,5 +1,7 @@
 import type {
   AddRecipeSummary,
+  BulkRequest,
+  BulkResult,
   DuplicateMode,
   EquipmentOption,
   ExpiryNotification,
@@ -131,6 +133,13 @@ export const pantryApi = {
       { method: 'POST', body: JSON.stringify({ outcome }) },
     )
     return result.entry
+  },
+
+  async changeManyItems(change: BulkRequest): Promise<BulkResult> {
+    return await request<BulkResult>('/api/pantry/bulk', {
+      method: 'POST',
+      body: JSON.stringify(change),
+    })
   },
 
   async listHistory(): Promise<HistoryEntry[]> {
