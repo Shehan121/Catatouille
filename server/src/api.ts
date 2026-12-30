@@ -1,14 +1,30 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { ZodError } from 'zod'
-import { getCalendarToday, getExpiryNotifications, getRecipeSuggestions } from './services.js'
+import { recipeCatalog } from './catalog.js'
 import {
+  getCalendarToday,
+  getExpiryNotifications,
+  getMissingIngredients,
+  getRecipeSuggestions,
+} from './services.js'
+import {
+  addRecipeToShoppingListSchema,
+  bulkPantrySchema,
   createPantryItemSchema,
+  pantryExportFormat,
+  pantryExportVersion,
+  pantryImportSchema,
+  recordOutcomeSchema,
   updateEquipmentSchema,
   updatePantryItemSchema,
+  updateReminderSettingsSchema,
+  updateShoppingItemSchema,
 } from './schemas.js'
-import { PantryStore } from './store.js'
+import { duplicateModes, PantryStore } from './store.js'
 
 const maxBodyBytes = 16_384
+const maxBulkBytes = 1024 * 1024
+const maxImportBytes = 2 * 1024 * 1024
 
 class RequestError extends Error {
   constructor(
@@ -44,7 +60,10 @@ function sendValidationError(response: ServerResponse, error: ZodError, message:
   })
 }
 
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+async function readJsonBody(
+  request: IncomingMessage,
+  maxBytes = maxBodyBytes,
+): Promise<unknown> {
   const contentType = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase()
   if (contentType !== 'application/json') {
     throw new RequestError('Content-Type must be application/json', 415)
@@ -56,11 +75,12 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     bodySize += buffer.length
-    if (bodySize > maxBodyBytes) {
-      throw new RequestError('Request body is too large', 413)
-    }
-    chunks.push(buffer)
+    // Keep draining without storing: leaving the loop early would destroy the
+    // socket before the client could read the 413 response.
+    if (bodySize > maxBytes) chunks.length = 0
+    else chunks.push(buffer)
   }
+  if (bodySize > maxBytes) throw new RequestError('Request body is too large', 413)
 
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
@@ -69,12 +89,12 @@ async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   }
 }
 
-function decodeItemId(encodedId: string): string {
+function decodeItemId(encodedId: string, label = 'Pantry item'): string {
   try {
     return decodeURIComponent(encodedId)
   } catch (error: unknown) {
     if (error instanceof URIError) {
-      throw new RequestError('Pantry item id is invalid', 400)
+      throw new RequestError(`${label} id is invalid`, 400)
     }
     throw error
   }
@@ -110,6 +130,18 @@ async function handleRequest(
     return
   }
 
+  if (url.pathname === '/api/pantry/bulk' && request.method === 'POST') {
+    const body = await readJsonBody(request, maxBulkBytes)
+    const result = bulkPantrySchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Invalid bulk change. Nothing was changed')
+      return
+    }
+
+    sendJson(response, 200, store.applyToMany(result.data))
+    return
+  }
+
   if (url.pathname === '/api/equipment' && request.method === 'GET') {
     sendJson(response, 200, { equipment: store.listEquipment() })
     return
@@ -127,12 +159,81 @@ async function handleRequest(
     return
   }
 
+  if (url.pathname === '/api/history' && request.method === 'GET') {
+    sendJson(response, 200, { history: store.listHistory() })
+    return
+  }
+
+  if (url.pathname === '/api/export' && request.method === 'GET') {
+    const exportedAt = new Date().toISOString()
+    sendJson(response, 200, {
+      format: pantryExportFormat,
+      version: pantryExportVersion,
+      exportedAt,
+      items: store.list().map(({ name, amount, category, useBy }) => ({
+        name,
+        amount,
+        category,
+        useBy,
+      })),
+      equipment: store.listEquipment().filter((tool) => tool.enabled).map((tool) => tool.name),
+    }, {
+      'content-disposition': `attachment; filename="catatouille-pantry-${exportedAt.slice(0, 10)}.json"`,
+    })
+    return
+  }
+
+  if (url.pathname === '/api/import' && request.method === 'POST') {
+    const requestedMode = url.searchParams.get('duplicates') ?? 'report'
+    const mode = duplicateModes.find((option) => option === requestedMode)
+    if (!mode) throw new RequestError('duplicates must be report, skip or keep', 400)
+
+    const body = await readJsonBody(request, maxImportBytes)
+    const result = pantryImportSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'The file has invalid entries. Nothing was imported')
+      return
+    }
+
+    const outcome = store.importPantry(result.data, mode)
+    if (outcome.status === 'duplicates') {
+      sendJson(response, 409, {
+        error: 'The file contains duplicate items. Nothing was imported',
+        duplicates: outcome.duplicates,
+      })
+      return
+    }
+    sendJson(response, 200, {
+      importedCount: outcome.importedCount,
+      skippedCount: outcome.skippedCount,
+    })
+    return
+  }
+
   if (url.pathname === '/api/notifications' && request.method === 'GET') {
+    const { leadDays } = store.getReminderSettings()
     const today = getCalendarToday()
     sendJson(response, 200, {
-      notifications: getExpiryNotifications(store.list(), today),
+      notifications: getExpiryNotifications(store.list(), today, leadDays),
       today,
     })
+    return
+  }
+
+  if (url.pathname === '/api/reminder-settings' && request.method === 'GET') {
+    sendJson(response, 200, { settings: store.getReminderSettings() })
+    return
+  }
+
+  if (url.pathname === '/api/reminder-settings' && request.method === 'PUT') {
+    const body = await readJsonBody(request)
+    const result = updateReminderSettingsSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Invalid reminder settings')
+      return
+    }
+
+    sendJson(response, 200, { settings: store.setReminderSettings(result.data) })
     return
   }
 
@@ -142,6 +243,78 @@ async function handleRequest(
     sendJson(response, 200, {
       recipes: getRecipeSuggestions(store.list(), equipment, today),
     })
+    return
+  }
+
+  const outcomeMatch = url.pathname.match(/^\/api\/pantry\/([^/]+)\/outcome$/)
+  if (outcomeMatch && request.method === 'POST') {
+    const body = await readJsonBody(request)
+    const result = recordOutcomeSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Outcome must be consumed or discarded')
+      return
+    }
+
+    const recorded = store.recordOutcome(decodeItemId(outcomeMatch[1]), result.data.outcome)
+    if (recorded.status === 'not-found') {
+      sendJson(response, 404, { error: 'Pantry item not found' })
+    } else if (recorded.status === 'conflict') {
+      sendJson(response, 409, { error: `This item was already recorded as ${recorded.entry.outcome}` })
+    } else {
+      sendJson(response, recorded.status === 'recorded' ? 201 : 200, { entry: recorded.entry })
+    }
+    return
+  }
+
+  if (url.pathname === '/api/shopping-list' && request.method === 'GET') {
+    sendJson(response, 200, { items: store.shoppingList.list() })
+    return
+  }
+
+  if (url.pathname === '/api/shopping-list/recipes' && request.method === 'POST') {
+    const body = await readJsonBody(request)
+    const result = addRecipeToShoppingListSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Invalid shopping list request')
+      return
+    }
+
+    const recipe = recipeCatalog.find(({ id }) => id === result.data.recipeId)
+    if (!recipe) {
+      sendJson(response, 404, { error: 'Recipe not found' })
+      return
+    }
+    // Compared with the pantry now, not with what the page showed when it loaded.
+    const summary = store.shoppingList.addRecipe(recipe, getMissingIngredients(recipe, store.list()))
+    sendJson(response, 200, { items: store.shoppingList.list(), summary })
+    return
+  }
+
+  const shoppingMatch = url.pathname.match(/^\/api\/shopping-list\/([^/]+)$/)
+  if (shoppingMatch && request.method === 'PATCH') {
+    const body = await readJsonBody(request)
+    const result = updateShoppingItemSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Invalid shopping list item')
+      return
+    }
+
+    const id = decodeItemId(shoppingMatch[1], 'Shopping list item')
+    if (!store.shoppingList.setPurchased(id, result.data.purchased)) {
+      sendJson(response, 404, { error: 'Shopping list item not found' })
+      return
+    }
+    sendJson(response, 200, { items: store.shoppingList.list() })
+    return
+  }
+
+  if (shoppingMatch && request.method === 'DELETE') {
+    if (!store.shoppingList.delete(decodeItemId(shoppingMatch[1], 'Shopping list item'))) {
+      sendJson(response, 404, { error: 'Shopping list item not found' })
+      return
+    }
+    response.writeHead(204)
+    response.end()
     return
   }
 

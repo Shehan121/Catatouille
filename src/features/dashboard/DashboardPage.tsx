@@ -1,11 +1,20 @@
-import { Bell, Clock3, Leaf, Milk, Pencil, Plus, Search, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Bell, Clock3, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { getCategoryDisplay } from '../../lib/categories'
+import { describeLeadTime, type NotificationState } from '../../lib/reminderNotifications'
 import type {
+  BulkRequest,
   EquipmentOption,
   ExpiryNotification,
   PantryItem,
   RecipeSuggestion,
+  ShoppingItem,
 } from '../../types'
+import { ReminderSettingsForm } from '../reminders/ReminderSettingsForm'
+import { PantrySelectionBar } from '../pantry/PantrySelectionBar'
+import { RecipeActions } from '../recipes/RecipeActions'
+import { RecipeIngredients } from '../recipes/RecipeIngredients'
+import { ShoppingListPanel } from '../shopping/ShoppingListPanel'
 import './dashboard.css'
 
 type DashboardPageProps = {
@@ -13,15 +22,35 @@ type DashboardPageProps = {
   equipment: EquipmentOption[]
   notifications: ExpiryNotification[]
   today?: string
+  leadDays: number
+  notificationState: NotificationState
   recipes: RecipeSuggestion[]
+  shoppingItems: ShoppingItem[]
+  isSavingShopping: boolean
   isLoading: boolean
   isSavingEquipment: boolean
+  isSavingReminders: boolean
   error: string
   onAddItem: () => void
   onEditItem: (item: PantryItem) => void
   onDeleteItem: (item: PantryItem) => void
+  selectedIds: ReadonlySet<string>
+  onSelectionChange: (ids: ReadonlySet<string>) => void
+  onBulkEdit: (action: BulkRequest['action'], items: PantryItem[]) => void
   onSaveEquipment: (names: string[]) => void
+  onSaveLeadDays: (leadDays: number) => void
+  onToggleNotifications: () => void
+  onAddRecipeToList: (recipeId: string) => void
+  onTogglePurchased: (item: ShoppingItem) => void
+  onRemoveShoppingItem: (item: ShoppingItem) => void
+  onNotice: (message: string) => void
+  setupPanel?: ReactNode
+  /** Left out while setup is already on the page. */
+  onStartSetup?: () => void
   onRetry: () => void
+  loadFailed?: boolean
+  isRetrying?: boolean
+  children?: ReactNode
 }
 
 function getLocalCalendarToday(): string {
@@ -58,15 +87,34 @@ export function DashboardPage({
   equipment,
   notifications,
   today,
+  leadDays,
+  notificationState,
   recipes,
+  shoppingItems,
+  isSavingShopping,
   isLoading,
   isSavingEquipment,
+  isSavingReminders,
   error,
   onAddItem,
   onEditItem,
   onDeleteItem,
+  selectedIds,
+  onSelectionChange,
+  onBulkEdit,
   onSaveEquipment,
+  onSaveLeadDays,
+  onToggleNotifications,
+  onAddRecipeToList,
+  onTogglePurchased,
+  onRemoveShoppingItem,
+  onNotice,
+  setupPanel,
+  onStartSetup,
   onRetry,
+  loadFailed = false,
+  isRetrying = false,
+  children,
 }: DashboardPageProps) {
   const remindersByItem = new Map(notifications.map((reminder) => [reminder.itemId, reminder]))
   const [fallbackToday] = useState(getLocalCalendarToday)
@@ -94,8 +142,8 @@ export function DashboardPage({
         } else {
           const daysUntilUseBy = daysBetween(item.useBy, referenceToday)
           if (expiryState === 'Expired' && daysUntilUseBy >= 0) return false
-          if (expiryState === 'Due soon' && (daysUntilUseBy < 0 || daysUntilUseBy > 3)) return false
-          if (expiryState === 'Later' && daysUntilUseBy <= 3) return false
+          if (expiryState === 'Due soon' && (daysUntilUseBy < 0 || daysUntilUseBy > leadDays)) return false
+          if (expiryState === 'Later' && daysUntilUseBy <= leadDays) return false
         }
       }
       return true
@@ -107,7 +155,16 @@ export function DashboardPage({
       if (!right.useBy) return -1
       return left.useBy.localeCompare(right.useBy) || left.name.localeCompare(right.name)
     })
-  }, [category, expiryState, pantryItems, referenceToday, search, sortBy])
+  }, [category, expiryState, leadDays, pantryItems, referenceToday, search, sortBy])
+
+  // Only what is on screen counts, so a filter can never hide an item that is about to change.
+  const selectedItems = filteredPantryItems.filter((item) => selectedIds.has(item.id))
+
+  function toggleSelected(itemId: string) {
+    const next = new Set(selectedIds)
+    if (!next.delete(itemId)) next.add(itemId)
+    onSelectionChange(next)
+  }
 
   const hasActiveFilters =
     search.trim() !== '' || category !== 'All' || expiryState !== 'All' || sortBy !== 'useBy'
@@ -144,21 +201,25 @@ export function DashboardPage({
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
-          <button type="button" onClick={onRetry}>Try again</button>
+          <button type="button" onClick={onRetry} disabled={isRetrying}>
+            {isRetrying ? 'Trying…' : 'Try again'}
+          </button>
         </div>
       )}
 
+      {setupPanel}
+
       <section className="summary-row" aria-label="Kitchen summary">
         <div className="summary-item">
-          <strong>{pantryItems.length}</strong>
+          <strong>{loadFailed ? '–' : pantryItems.length}</strong>
           <span>Pantry items</span>
         </div>
         <div className="summary-item">
-          <strong>{notifications.length}</strong>
+          <strong>{loadFailed ? '–' : notifications.length}</strong>
           <span>Expiry reminders</span>
         </div>
         <div className="summary-item">
-          <strong>{recipes.length}</strong>
+          <strong>{loadFailed ? '–' : recipes.length}</strong>
           <span>Recipe ideas</span>
         </div>
       </section>
@@ -167,11 +228,11 @@ export function DashboardPage({
         <article className="pantry-panel" id="pantry">
           <div className="section-heading">
             <div>
-              <h2>Pantry</h2>
+              <h2 id="pantry-heading" tabIndex={-1}>Pantry</h2>
               <p>Search, filter and sort your items</p>
             </div>
             <span className="item-total">
-              {filteredPantryItems.length === pantryItems.length
+              {loadFailed ? '' : filteredPantryItems.length === pantryItems.length
                 ? `${pantryItems.length} items`
                 : `${filteredPantryItems.length} of ${pantryItems.length} items`}
             </span>
@@ -233,10 +294,29 @@ export function DashboardPage({
               </button>
             </div>
           )}
+          {filteredPantryItems.length > 0 && (
+            <PantrySelectionBar
+              selectedItems={selectedItems}
+              onClear={() => onSelectionChange(new Set())}
+              onBulkEdit={onBulkEdit}
+            />
+          )}
           {isLoading ? (
             <p className="empty-note" role="status">Loading your pantry</p>
+          ) : loadFailed ? (
+            <p className="empty-note">Your pantry could not be loaded</p>
           ) : pantryItems.length === 0 ? (
-            <p className="empty-note">Your pantry is empty. Add an item to get started.</p>
+            <>
+              <p className="empty-note">Your pantry is empty. Add an item to get started.</p>
+              <div className="empty-actions">
+                <button className="secondary-button" type="button" onClick={onAddItem}>Add your first item</button>
+                {onStartSetup && (
+                  <button className="secondary-button" type="button" onClick={onStartSetup}>
+                    Use guided setup
+                  </button>
+                )}
+              </div>
+            </>
           ) : filteredPantryItems.length === 0 ? (
             <p className="empty-note" role="status">
               No pantry items match these filters.
@@ -245,22 +325,53 @@ export function DashboardPage({
           ) : (
             <div className="pantry-table" role="table" aria-label="Pantry items">
               <div className="pantry-table-head" role="row">
+                <span className="select-cell" role="columnheader">
+                  <input
+                    type="checkbox"
+                    aria-label={hasActiveFilters ? 'Select all shown items' : 'Select all items'}
+                    checked={selectedItems.length === filteredPantryItems.length}
+                    ref={(input) => {
+                      if (input) {
+                        input.indeterminate = selectedItems.length > 0
+                          && selectedItems.length < filteredPantryItems.length
+                      }
+                    }}
+                    onChange={() => onSelectionChange(new Set(
+                      selectedItems.length === filteredPantryItems.length
+                        ? []
+                        : filteredPantryItems.map((item) => item.id),
+                    ))}
+                  />
+                </span>
                 <span role="columnheader">Ingredient</span>
                 <span role="columnheader">Amount</span>
                 <span role="columnheader">Use by</span>
                 <span role="columnheader" aria-label="Actions" />
               </div>
               {filteredPantryItems.map((item) => {
-                const CategoryIcon = item.category.toLowerCase() === 'dairy' ? Milk : Leaf
+                const { Icon: CategoryIcon, iconName, name: categoryLabel } = getCategoryDisplay(item.category)
                 const reminder = remindersByItem.get(item.id)
 
                 return (
                   <div className="pantry-row" role="row" key={item.id}>
+                    <span className="select-cell" role="cell">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${item.name}`}
+                        checked={selectedIds.has(item.id)}
+                        onChange={() => toggleSelected(item.id)}
+                      />
+                    </span>
                     <span className="ingredient-name" role="cell">
-                      <CategoryIcon size={17} strokeWidth={1.6} aria-hidden="true" />
+                      <CategoryIcon
+                        size={17}
+                        strokeWidth={1.6}
+                        aria-hidden="true"
+                        data-category-icon={iconName}
+                      />
                       <span>
                         <strong>{item.name}</strong>
-                        <small>{item.category}</small>
+                        <small>{categoryLabel}</small>
                       </span>
                     </span>
                     <span className="ingredient-amount" role="cell">{item.amount}</span>
@@ -288,12 +399,14 @@ export function DashboardPage({
             <div className="section-heading">
               <div>
                 <h2 id="reminders-heading">Use soon</h2>
-                <p>Items with a date in the next 3 days</p>
+                <p>Items past their date or due {describeLeadTime(leadDays)}</p>
               </div>
               <Bell size={17} strokeWidth={1.6} aria-hidden="true" />
             </div>
             {notifications.length === 0 ? (
-              <p className="empty-note">No items due in the next 3 days</p>
+              <p className="empty-note">
+                {loadFailed ? 'Your reminders could not be loaded' : `No items due ${describeLeadTime(leadDays)}`}
+              </p>
             ) : (
               <ul className="reminder-list">
                 {notifications.map((reminder) => (
@@ -304,6 +417,14 @@ export function DashboardPage({
                 ))}
               </ul>
             )}
+            <ReminderSettingsForm
+              leadDays={leadDays}
+              undatedCount={pantryItems.filter((item) => item.useBy === null).length}
+              notificationState={notificationState}
+              isSaving={isSavingReminders || isLoading || loadFailed}
+              onSaveLeadDays={onSaveLeadDays}
+              onToggleNotifications={onToggleNotifications}
+            />
           </section>
 
           <section className="equipment-panel" id="kitchen">
@@ -335,11 +456,27 @@ export function DashboardPage({
         <div className="section-heading">
           <div>
             <h2>Ideas from your pantry</h2>
-            <p>Matches your ingredients and equipment</p>
+            <p>Best pantry matches first, favoring food that is due soon</p>
           </div>
         </div>
         {recipes.length === 0 ? (
-          <p className="empty-note">Add pantry items and choose your equipment to see recipe ideas</p>
+          <>
+            <p className="empty-note">
+              {loadFailed
+                ? 'Recipe ideas could not be loaded'
+                : isLoading
+                  ? 'Loading recipe ideas'
+                  : pantryItems.length === 0
+                    ? 'Add pantry items and choose your equipment to see recipe ideas'
+                    : 'No recipe uses your pantry items and equipment yet'}
+            </p>
+            {!loadFailed && !isLoading && (
+              <div className="empty-actions">
+                <button className="secondary-button" type="button" onClick={onAddItem}>Add a pantry item</button>
+                <a href="#kitchen">Choose your equipment</a>
+              </div>
+            )}
+          </>
         ) : (
           <div className="recipe-list">
             {recipes.map((recipe, index) => (
@@ -348,30 +485,49 @@ export function DashboardPage({
                 <div className="recipe-copy">
                   <h3>{recipe.name}</h3>
                   <p>{recipe.description}</p>
-                  <span className="recipe-ingredients">
-                    In pantry: {recipe.matchedIngredients.join(' · ')}
-                  </span>
-                  {recipe.missingIngredients.length > 0 && (
-                    <span className="recipe-missing">
-                      Also needs: {recipe.missingIngredients.join(' · ')}
-                    </span>
-                  )}
+                  <RecipeIngredients recipe={recipe} />
                   {recipe.requiredEquipment.length > 0 && (
                     <span className="recipe-tools">
                       Equipment: {recipe.requiredEquipment.join(' · ')}
                     </span>
                   )}
+                  <div className="recipe-actions">
+                    {recipe.missingIngredients.length > 0 && (
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        disabled={isSavingShopping}
+                        onClick={() => onAddRecipeToList(recipe.id)}
+                        aria-label={`Add missing ingredients for ${recipe.name} to shopping list`}
+                      >
+                        Add missing to list
+                      </button>
+                    )}
+                    <RecipeActions recipe={recipe} onNotice={onNotice} />
+                  </div>
                 </div>
                 <div className="recipe-meta">
                   <span><Clock3 size={15} strokeWidth={1.6} aria-hidden="true" /> {recipe.minutes} min</span>
-                  <span>{recipe.estimatedCaloriesPerServing} kcal / serving*</span>
+                  <span>Serves {recipe.servings}</span>
+                  <span>About {recipe.estimatedCaloriesPerServing} kcal / serving*</span>
                 </div>
               </article>
             ))}
           </div>
         )}
-        <p className="nutrition-note">*Calorie counts are estimates</p>
+        <p className="nutrition-note">*Approximate, calculated from typical values for the listed quantities. Check that you have enough: pantry amounts are not compared with the recipe.</p>
       </section>
+
+      <ShoppingListPanel
+        items={shoppingItems}
+        isSaving={isSavingShopping}
+        isLoading={isLoading}
+        loadFailed={loadFailed}
+        onTogglePurchased={onTogglePurchased}
+        onRemove={onRemoveShoppingItem}
+      />
+
+      {children}
     </main>
   )
 }

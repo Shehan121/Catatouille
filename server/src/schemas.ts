@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { equipmentOptions } from './catalog.js'
+import { categoryNames } from './categories.js'
 
 function isValidUseByDate(value: string): boolean {
   const date = new Date(`${value}T00:00:00.000Z`)
@@ -15,7 +16,7 @@ const useByDate = z
 const pantryItemFields = {
   name: z.string().trim().min(1).max(120),
   amount: z.string().trim().min(1).max(80),
-  category: z.string().trim().min(1).max(40),
+  category: z.string().trim().pipe(z.enum(categoryNames)),
   useBy: useByDate,
 }
 
@@ -34,5 +35,67 @@ export const updateEquipmentSchema = z.object({
     .refine((names) => new Set(names).size === names.length, 'Equipment names must be unique'),
 }).strict()
 
+export const pantryOutcomes = ['consumed', 'discarded'] as const
+
+export const recordOutcomeSchema = z.object({ outcome: z.enum(pantryOutcomes) }).strict()
+
+export type PantryOutcome = typeof pantryOutcomes[number]
+
+/** As many items as one import can add, so a whole imported pantry can be changed at once. */
+export const maxBulkItems = 5_000
+
+const bulkItemIds = z
+  .array(z.string().min(1).max(120))
+  .min(1)
+  .max(maxBulkItems)
+  .refine((ids) => new Set(ids).size === ids.length, 'Item ids must be unique')
+
+export const bulkPantrySchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('remove'),
+    ids: bulkItemIds,
+    /** null removes the items without adding them to the food history. */
+    outcome: z.enum(pantryOutcomes).nullable(),
+  }).strict(),
+  z.object({
+    action: z.literal('update'),
+    ids: bulkItemIds,
+    changes: z
+      .object({ category: pantryItemFields.category, useBy: pantryItemFields.useBy })
+      .partial()
+      .strict()
+      .refine((value) => Object.keys(value).length > 0, 'At least one change is required'),
+  }).strict(),
+])
+
+export type BulkPantryRequest = z.infer<typeof bulkPantrySchema>
+
+export const pantryExportFormat = 'catatouille-pantry'
+export const pantryExportVersion = 1
+export const maxImportItems = 5_000
+
+export const pantryImportSchema = z.object({
+  format: z.literal(pantryExportFormat, 'This is not a Catatouille pantry export'),
+  version: z.literal(pantryExportVersion, `Only export version ${pantryExportVersion} is supported`),
+  exportedAt: z.string().optional(),
+  items: z.array(createPantryItemSchema).max(maxImportItems),
+  equipment: updateEquipmentSchema.shape.equipment,
+}).strict()
+
+export type PantryImport = z.infer<typeof pantryImportSchema>
+
+export const maxReminderLeadDays = 14
+
+export const updateReminderSettingsSchema = z.object({
+  leadDays: z.number().int().min(0).max(maxReminderLeadDays),
+}).strict()
+
+export const addRecipeToShoppingListSchema = z.object({
+  recipeId: z.string().min(1).max(120),
+}).strict()
+
+export const updateShoppingItemSchema = z.object({ purchased: z.boolean() }).strict()
+
 export type CreatePantryItem = z.infer<typeof createPantryItemSchema>
 export type UpdatePantryItem = z.infer<typeof updatePantryItemSchema>
+export type ReminderSettings = z.infer<typeof updateReminderSettingsSchema>
