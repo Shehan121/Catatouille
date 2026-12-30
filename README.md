@@ -61,6 +61,10 @@ Browser notifications are switched on per device in the "Use soon" panel. They n
 
 The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, `GET` and `PUT /api/reminder-settings`, plus `GET /api/notifications` and `GET /api/recipes`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
 
+## Adding a recipe
+
+Recipes live in `server/src/catalog.ts` and use foods from `server/src/ingredients.ts`, which holds the names that match pantry items, typical calories per 100 g, and the weight of units such as a slice. Calories per serving are calculated from the quantities, so they are never typed in by hand. They are approximate: food values are typical figures, and brands and varieties differ.
+
 ## Project structure
 
 ```text
@@ -73,6 +77,7 @@ src/
     data/         Pantry export and import
     history/      Food history list
     pantry/       Pantry item form
+    recipes/      Recipe ingredient list
     reminders/    Reminder lead time and notification settings
   lib/api.ts      Frontend API client
   lib/reminderNotifications.ts  Browser notification delivery

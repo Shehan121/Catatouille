@@ -23,6 +23,9 @@ local API and database file.
 
 ### In review
 
+- Fifteen recipes with quantities and servings, calories calculated from those
+  quantities, and ranking that weighs pantry coverage against use-by dates. Food
+  past its date no longer moves a recipe up (#6).
 - Configurable expiry reminders: choose the lead time, and turn on browser
   notifications that announce each item and date once per device (#8).
 - Saved recipes with SQLite persistence: save and unsave ideas, a saved-recipes

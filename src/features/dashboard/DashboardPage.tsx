@@ -9,6 +9,7 @@ import type {
   RecipeSuggestion,
 } from '../../types'
 import { ReminderSettingsForm } from '../reminders/ReminderSettingsForm'
+import { RecipeIngredients } from '../recipes/RecipeIngredients'
 import './dashboard.css'
 
 type DashboardPageProps = {
@@ -356,7 +357,7 @@ export function DashboardPage({
         <div className="section-heading">
           <div>
             <h2>Ideas from your pantry</h2>
-            <p>Matches your ingredients and equipment</p>
+            <p>Best pantry matches first, favoring food that is due soon</p>
           </div>
         </div>
         {recipes.length === 0 ? (
@@ -373,14 +374,7 @@ export function DashboardPage({
                 <div className="recipe-copy">
                   <h3>{recipe.name}</h3>
                   <p>{recipe.description}</p>
-                  <span className="recipe-ingredients">
-                    In pantry: {recipe.matchedIngredients.join(' · ')}
-                  </span>
-                  {recipe.missingIngredients.length > 0 && (
-                    <span className="recipe-missing">
-                      Also needs: {recipe.missingIngredients.join(' · ')}
-                    </span>
-                  )}
+                  <RecipeIngredients recipe={recipe} />
                   {recipe.requiredEquipment.length > 0 && (
                     <span className="recipe-tools">
                       Equipment: {recipe.requiredEquipment.join(' · ')}
@@ -389,13 +383,14 @@ export function DashboardPage({
                 </div>
                 <div className="recipe-meta">
                   <span><Clock3 size={15} strokeWidth={1.6} aria-hidden="true" /> {recipe.minutes} min</span>
-                  <span>{recipe.estimatedCaloriesPerServing} kcal / serving*</span>
+                  <span>Serves {recipe.servings}</span>
+                  <span>About {recipe.estimatedCaloriesPerServing} kcal / serving*</span>
                 </div>
               </article>
             ))}
           </div>
         )}
-        <p className="nutrition-note">*Calorie counts are estimates</p>
+        <p className="nutrition-note">*Approximate, calculated from typical values for the listed quantities. Check that you have enough: pantry amounts are not compared with the recipe.</p>
       </section>
 
       {children}

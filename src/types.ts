@@ -73,6 +73,8 @@ export type RecipeSuggestion = {
   description: string
   matchedIngredients: string[]
   missingIngredients: string[]
+  ingredients: Array<{ label: string; amount: string; pantryItem: string | null }>
+  servings: number
   requiredEquipment: string[]
   minutes: number
   estimatedCaloriesPerServing: number
