@@ -23,6 +23,8 @@ local API and database file.
 
 ### In review
 
+- Configurable expiry reminders: choose the lead time, and turn on browser
+  notifications that announce each item and date once per device (#8).
 - Saved recipes with SQLite persistence: save and unsave ideas, a saved-recipes
   view, and stale entries handled when a recipe leaves the catalog (#21).
 - Keyboard and screen-reader support: focus-trapped dialog with Escape and focus

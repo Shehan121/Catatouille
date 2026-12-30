@@ -6,6 +6,8 @@ import {
 } from './catalog.js'
 import type { PantryItem } from './store.js'
 
+export const defaultReminderLeadDays = 3
+
 export type ExpiryNotification = {
   itemId: string
   itemName: string
@@ -189,6 +191,7 @@ function daysBetween(date: string, today: string): number {
 export function getExpiryNotifications(
   items: PantryItem[],
   today = new Date().toISOString().slice(0, 10),
+  leadDays = defaultReminderLeadDays,
 ): ExpiryNotification[] {
   return items
     .filter((item): item is PantryItem & { useBy: string } => item.useBy !== null)
@@ -196,7 +199,7 @@ export function getExpiryNotifications(
       item,
       daysUntilUseBy: daysBetween(item.useBy, today),
     }))
-    .filter(({ daysUntilUseBy }) => daysUntilUseBy <= 3)
+    .filter(({ daysUntilUseBy }) => daysUntilUseBy <= leadDays)
     .sort((first, second) => first.daysUntilUseBy - second.daysUntilUseBy)
     .map(({ item, daysUntilUseBy }) => ({
       itemId: item.id,

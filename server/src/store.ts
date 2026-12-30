@@ -7,8 +7,10 @@ import {
   type CreatePantryItem,
   type PantryImport,
   type PantryOutcome,
+  type ReminderSettings,
   type UpdatePantryItem,
 } from './schemas.js'
+import { defaultReminderLeadDays } from './services.js'
 
 export type PantryItem = {
   id: string
@@ -169,6 +171,16 @@ export class PantryStore {
         recorded_at TEXT NOT NULL
       )
     `)
+
+    this.database.exec(`
+      CREATE TABLE IF NOT EXISTS reminder_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        lead_days INTEGER NOT NULL CHECK (lead_days >= 0)
+      )
+    `)
+    this.database
+      .prepare('INSERT OR IGNORE INTO reminder_settings (id, lead_days) VALUES (1, ?)')
+      .run(defaultReminderLeadDays)
 
     const insertEquipment = this.database.prepare(
       'INSERT OR IGNORE INTO kitchen_equipment (name, enabled) VALUES (?, 0)',
@@ -345,6 +357,21 @@ export class PantryStore {
       }
       return { name: row.name, enabled: row.enabled === 1 }
     })
+  }
+
+  getReminderSettings(): ReminderSettings {
+    const row = this.database.prepare('SELECT lead_days AS leadDays FROM reminder_settings WHERE id = 1').get()
+    if (typeof row?.leadDays !== 'number') {
+      throw new Error('Unexpected reminder settings in database')
+    }
+    return { leadDays: row.leadDays }
+  }
+
+  setReminderSettings(settings: ReminderSettings): ReminderSettings {
+    this.database
+      .prepare('UPDATE reminder_settings SET lead_days = ? WHERE id = 1')
+      .run(settings.leadDays)
+    return this.getReminderSettings()
   }
 
   setEquipment(enabledNames: EquipmentName[]): KitchenEquipment[] {

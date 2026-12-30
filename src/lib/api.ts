@@ -10,6 +10,7 @@ import type {
   PantryItemDraft,
   PantryOutcome,
   RecipeSuggestion,
+  ReminderSettings,
 } from '../types'
 
 export type FieldIssue = { field: string; message: string }
@@ -162,6 +163,19 @@ export const pantryApi = {
   async listNotifications(): Promise<ExpiryNotification[]> {
     const result = await request<{ notifications: ExpiryNotification[] }>('/api/notifications')
     return result.notifications
+  },
+
+  async getReminderSettings(): Promise<ReminderSettings> {
+    const result = await request<{ settings: ReminderSettings }>('/api/reminder-settings')
+    return result.settings
+  },
+
+  async saveReminderSettings(settings: ReminderSettings): Promise<ReminderSettings> {
+    const result = await request<{ settings: ReminderSettings }>('/api/reminder-settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    })
+    return result.settings
   },
 
   async listRecipes(): Promise<RecipeSuggestion[]> {

@@ -8,7 +8,7 @@ Catatouille is a kitchen assistant designed to help people waste less food. It t
 
 ## Project status
 
-The local MVP has a persistent pantry, kitchen-equipment preferences, in-app expiry reminders, and rule-based recipe suggestions. OCR, AI-generated recipes, user accounts, and push notifications are not connected.
+The local MVP has a persistent pantry, kitchen-equipment preferences, expiry reminders with a configurable lead time and optional browser notifications, and rule-based recipe suggestions. OCR, AI-generated recipes, user accounts, and push notifications are not connected.
 
 ## Tech stack
 
@@ -57,7 +57,9 @@ npm run test:e2e
 
 The browser tests start their own frontend and API and use an in-memory SQLite database, so they do not touch `data/catatouille.sqlite`.
 
-The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, plus `GET /api/notifications` and `GET /api/recipes`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
+Browser notifications are switched on per device in the "Use soon" panel. They need a secure context (`https` or `localhost`) and only arrive while Catatouille is open in a tab, including a background tab. The app checks every 15 minutes, and each item and date is announced once per device. There is no push server, so nothing arrives when the app is closed; the in-app list always shows the same reminders.
+
+The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, `GET` and `PUT /api/reminder-settings`, plus `GET /api/notifications` and `GET /api/recipes`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
 
 ## Project structure
 
@@ -71,7 +73,9 @@ src/
     data/         Pantry export and import
     history/      Food history list
     pantry/       Pantry item form
+    reminders/    Reminder lead time and notification settings
   lib/api.ts      Frontend API client
+  lib/reminderNotifications.ts  Browser notification delivery
   App.tsx         App shell and navigation
   types.ts        Shared domain types
 server/

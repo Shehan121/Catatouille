@@ -54,5 +54,13 @@ export const pantryImportSchema = z.object({
 }).strict()
 
 export type PantryImport = z.infer<typeof pantryImportSchema>
+
+export const maxReminderLeadDays = 14
+
+export const updateReminderSettingsSchema = z.object({
+  leadDays: z.number().int().min(0).max(maxReminderLeadDays),
+}).strict()
+
 export type CreatePantryItem = z.infer<typeof createPantryItemSchema>
 export type UpdatePantryItem = z.infer<typeof updatePantryItemSchema>
+export type ReminderSettings = z.infer<typeof updateReminderSettingsSchema>

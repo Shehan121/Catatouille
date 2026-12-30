@@ -63,6 +63,10 @@ export type ExpiryNotification = {
   message: string
 }
 
+export type ReminderSettings = {
+  leadDays: number
+}
+
 export type RecipeSuggestion = {
   id: string
   name: string

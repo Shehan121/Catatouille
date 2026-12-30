@@ -1,26 +1,33 @@
 import { Bell, Clock3, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { getCategoryDisplay } from '../../lib/categories'
+import { describeLeadTime, type NotificationState } from '../../lib/reminderNotifications'
 import type {
   EquipmentOption,
   ExpiryNotification,
   PantryItem,
   RecipeSuggestion,
 } from '../../types'
+import { ReminderSettingsForm } from '../reminders/ReminderSettingsForm'
 import './dashboard.css'
 
 type DashboardPageProps = {
   pantryItems: PantryItem[]
   equipment: EquipmentOption[]
   notifications: ExpiryNotification[]
+  leadDays: number
+  notificationState: NotificationState
   recipes: RecipeSuggestion[]
   isLoading: boolean
   isSavingEquipment: boolean
+  isSavingReminders: boolean
   error: string
   onAddItem: () => void
   onEditItem: (item: PantryItem) => void
   onDeleteItem: (item: PantryItem) => void
   onSaveEquipment: (names: string[]) => void
+  onSaveLeadDays: (leadDays: number) => void
+  onToggleNotifications: () => void
   onRetry: () => void
   loadFailed?: boolean
   isRetrying?: boolean
@@ -43,14 +50,19 @@ export function DashboardPage({
   pantryItems,
   equipment,
   notifications,
+  leadDays,
+  notificationState,
   recipes,
   isLoading,
   isSavingEquipment,
+  isSavingReminders,
   error,
   onAddItem,
   onEditItem,
   onDeleteItem,
   onSaveEquipment,
+  onSaveLeadDays,
+  onToggleNotifications,
   onRetry,
   loadFailed = false,
   isRetrying = false,
@@ -84,8 +96,8 @@ export function DashboardPage({
           const useBy = new Date(`${item.useBy}T00:00:00.000Z`)
           const daysUntilUseBy = Math.floor((useBy.getTime() - today.getTime()) / 86_400_000)
           if (expiryState === 'Expired' && daysUntilUseBy >= 0) return false
-          if (expiryState === 'Due soon' && (daysUntilUseBy < 0 || daysUntilUseBy > 3)) return false
-          if (expiryState === 'Later' && daysUntilUseBy <= 3) return false
+          if (expiryState === 'Due soon' && (daysUntilUseBy < 0 || daysUntilUseBy > leadDays)) return false
+          if (expiryState === 'Later' && daysUntilUseBy <= leadDays) return false
         }
       }
       return true
@@ -97,7 +109,7 @@ export function DashboardPage({
       if (!right.useBy) return -1
       return left.useBy.localeCompare(right.useBy) || left.name.localeCompare(right.name)
     })
-  }, [category, expiryState, pantryItems, search, sortBy])
+  }, [category, expiryState, leadDays, pantryItems, search, sortBy])
 
   const hasActiveFilters =
     search.trim() !== '' || category !== 'All' || expiryState !== 'All' || sortBy !== 'useBy'
@@ -287,13 +299,13 @@ export function DashboardPage({
             <div className="section-heading">
               <div>
                 <h2 id="reminders-heading">Use soon</h2>
-                <p>Items with a date in the next 3 days</p>
+                <p>Items past their date or due {describeLeadTime(leadDays)}</p>
               </div>
               <Bell size={17} strokeWidth={1.6} aria-hidden="true" />
             </div>
             {notifications.length === 0 ? (
               <p className="empty-note">
-                {loadFailed ? 'Your reminders could not be loaded' : 'No items due in the next 3 days'}
+                {loadFailed ? 'Your reminders could not be loaded' : `No items due ${describeLeadTime(leadDays)}`}
               </p>
             ) : (
               <ul className="reminder-list">
@@ -305,6 +317,14 @@ export function DashboardPage({
                 ))}
               </ul>
             )}
+            <ReminderSettingsForm
+              leadDays={leadDays}
+              undatedCount={pantryItems.filter((item) => item.useBy === null).length}
+              notificationState={notificationState}
+              isSaving={isSavingReminders || isLoading || loadFailed}
+              onSaveLeadDays={onSaveLeadDays}
+              onToggleNotifications={onToggleNotifications}
+            />
           </section>
 
           <section className="equipment-panel" id="kitchen">

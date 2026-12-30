@@ -9,6 +9,7 @@ import {
   recordOutcomeSchema,
   updateEquipmentSchema,
   updatePantryItemSchema,
+  updateReminderSettingsSchema,
 } from './schemas.js'
 import { duplicateModes, PantryStore } from './store.js'
 
@@ -188,7 +189,27 @@ async function handleRequest(
   }
 
   if (url.pathname === '/api/notifications' && request.method === 'GET') {
-    sendJson(response, 200, { notifications: getExpiryNotifications(store.list()) })
+    const { leadDays } = store.getReminderSettings()
+    sendJson(response, 200, {
+      notifications: getExpiryNotifications(store.list(), undefined, leadDays),
+    })
+    return
+  }
+
+  if (url.pathname === '/api/reminder-settings' && request.method === 'GET') {
+    sendJson(response, 200, { settings: store.getReminderSettings() })
+    return
+  }
+
+  if (url.pathname === '/api/reminder-settings' && request.method === 'PUT') {
+    const body = await readJsonBody(request)
+    const result = updateReminderSettingsSchema.safeParse(body)
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Invalid reminder settings')
+      return
+    }
+
+    sendJson(response, 200, { settings: store.setReminderSettings(result.data) })
     return
   }
 

@@ -6,6 +6,12 @@ import { HistoryPanel } from './features/history/HistoryPanel'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
 import { RemoveItemDialog, type RemovalChoice } from './features/pantry/RemoveItemDialog'
 import { ApiError, pantryApi } from './lib/api'
+import {
+  deliverReminders,
+  disableNotifications,
+  enableNotifications,
+  getNotificationState,
+} from './lib/reminderNotifications'
 import type {
   EquipmentOption,
   ExpiryNotification,
@@ -25,6 +31,8 @@ const navigation = [
 
 type PageError = { message: string; retry: () => void }
 
+const reminderCheckInterval = 15 * 60 * 1000
+
 function getErrorMessage(error: unknown): string {
   if (!(error instanceof Error)) return 'Something went wrong'
   if (error instanceof ApiError && error.issues.length > 0) {
@@ -35,25 +43,29 @@ function getErrorMessage(error: unknown): string {
 }
 
 async function fetchDashboardData() {
-  const [pantryItems, equipment, notifications, recipes, history] = await Promise.all([
+  const [pantryItems, equipment, notifications, reminderSettings, recipes, history] = await Promise.all([
     pantryApi.listPantry(),
     pantryApi.listEquipment(),
     pantryApi.listNotifications(),
+    pantryApi.getReminderSettings(),
     pantryApi.listRecipes(),
     pantryApi.listHistory(),
   ])
-  return { pantryItems, equipment, notifications, recipes, history }
+  return { pantryItems, equipment, notifications, reminderSettings, recipes, history }
 }
 
 function App() {
   const [pantryItems, setPantryItems] = useState<PantryItem[]>([])
   const [equipment, setEquipment] = useState<EquipmentOption[]>([])
   const [notifications, setNotifications] = useState<ExpiryNotification[]>([])
+  const [leadDays, setLeadDays] = useState(3)
+  const [notificationState, setNotificationState] = useState(getNotificationState)
   const [recipes, setRecipes] = useState<RecipeSuggestion[]>([])
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingItem, setIsSavingItem] = useState(false)
   const [isSavingEquipment, setIsSavingEquipment] = useState(false)
+  const [isSavingReminders, setIsSavingReminders] = useState(false)
   const [hasLoaded, setHasLoaded] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [pageError, setPageError] = useState<PageError | null>(null)
@@ -76,6 +88,7 @@ function App() {
       setPantryItems(data.pantryItems)
       setEquipment(data.equipment)
       setNotifications(data.notifications)
+      setLeadDays(data.reminderSettings.leadDays)
       setRecipes(data.recipes)
       setHistory(data.history)
       setHasLoaded(true)
@@ -139,6 +152,70 @@ function App() {
     }
     // Runs once: later refreshes are started by the actions below.
   }, [])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const refresh = latestRefresh.current
+      void pantryApi.listNotifications()
+        .then((latest) => {
+          // A change or reload since this check started has newer data.
+          if (refresh === latestRefresh.current) setNotifications(latest)
+        })
+        .catch((error: unknown) => {
+          // A missed background check is not worth interrupting the user; the next one retries.
+          console.warn('Unable to refresh expiry reminders', error)
+        })
+    }, reminderCheckInterval)
+
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    if (notificationState !== 'on') return
+    function deliver() {
+      void deliverReminders(notifications).catch((error: unknown) => {
+        setPageError({
+          message: `Unable to show a reminder notification. ${getErrorMessage(error)}`,
+          retry: () => {
+            setPageError(null)
+            deliver()
+          },
+        })
+      })
+    }
+    deliver()
+  }, [notifications, notificationState])
+
+  async function toggleNotifications() {
+    try {
+      setNotificationState(notificationState === 'on'
+        ? disableNotifications()
+        : await enableNotifications())
+      setPageError(null)
+    } catch (error: unknown) {
+      setPageError({
+        message: `Your notification setting was not changed. ${getErrorMessage(error)}`,
+        retry: () => void toggleNotifications(),
+      })
+    }
+  }
+
+  function saveLeadDays(nextLeadDays: number) {
+    return runOnce('reminders', async () => {
+      setIsSavingReminders(true)
+      try {
+        const saved = await pantryApi.saveReminderSettings({ leadDays: nextLeadDays })
+        applyChange('Reminder settings saved', () => setLeadDays(saved.leadDays))
+      } catch (error: unknown) {
+        setPageError({
+          message: `Your reminder setting was not saved. ${getErrorMessage(error)}`,
+          retry: () => void saveLeadDays(nextLeadDays),
+        })
+      } finally {
+        setIsSavingReminders(false)
+      }
+    })
+  }
 
   function saveItem(input: PantryItemDraft) {
     return runOnce('item', async () => {
@@ -241,12 +318,15 @@ function App() {
           pantryItems={pantryItems}
           equipment={equipment}
           notifications={notifications}
+          leadDays={leadDays}
+          notificationState={notificationState}
           recipes={recipes}
           isLoading={isLoading}
           isSavingEquipment={isSavingEquipment}
+          isSavingReminders={isSavingReminders}
           error={pageError?.message ?? ''}
           loadFailed={!hasLoaded && !isLoading}
-          isRetrying={isRefreshing || isSavingEquipment}
+          isRetrying={isRefreshing || isSavingEquipment || isSavingReminders}
           onAddItem={() => {
             setFormError('')
             setEditingItem(null)
@@ -260,6 +340,8 @@ function App() {
             setRemovingItem(item)
           }}
           onSaveEquipment={(names) => void saveEquipment(names)}
+          onSaveLeadDays={(days) => void saveLeadDays(days)}
+          onToggleNotifications={() => void toggleNotifications()}
           onRetry={() => pageError?.retry()}
         >
           <HistoryPanel
