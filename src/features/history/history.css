@@ -1,0 +1,51 @@
+.history-section {
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.history-list {
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.history-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.history-list li > span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.history-list strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.history-list small,
+.history-list time {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.history-list .history-outcome {
+  flex: 0 0 auto;
+  justify-items: end;
+  color: var(--accent-dark);
+  font-size: 12px;
+}
+
+.history-outcome .is-discarded {
+  color: var(--warning);
+}

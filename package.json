@@ -1,6 +1,7 @@
 {
   "name": "catatouille-web",
   "private": true,
+  "license": "MIT",
   "version": "0.0.0",
   "type": "module",
   "engines": {
@@ -19,20 +20,20 @@
     "test:e2e:api": "tsx server/test/e2e-server.ts"
   },
   "dependencies": {
-    "lucide-react": "^0.468.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
-    "oxlint": "^1.94.0",
-    "tsx": "^4.23.15",
-    "typescript": "~7.0.2",
-    "vite": "^8.4.0"
+    "@vitejs/plugin-react": "^6.4.0",
+    "oxlint": "^1.99.0",
+    "tsx": "^4.23.16",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.6"
   }
 }

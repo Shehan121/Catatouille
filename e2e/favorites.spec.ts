@@ -40,8 +40,8 @@ test('recipes can be saved, survive a reload, and be unsaved', async ({ page }) 
   await expect(page.locator('#saved').getByText('Save a recipe idea and it will stay here.')).toBeVisible()
 
   for (const name of ['Spinach for saving', 'Yogurt for saving']) {
-    page.once('dialog', (confirmation) => confirmation.accept())
     await page.getByRole('button', { name: `Remove ${name}` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove without recording' }).click()
     await expect(page.getByRole('row').filter({ hasText: name })).toHaveCount(0)
   }
 })
