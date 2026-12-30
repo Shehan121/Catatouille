@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { equipmentOptions, isEquipmentName, type EquipmentName } from './catalog.js'
 import { isPantryCategory, normalizeCategoryValue, type PantryCategory } from './categories.js'
+import { runMigrations } from './migrations.js'
 import {
   pantryOutcomes,
   type BulkPantryRequest,
@@ -151,43 +152,7 @@ export class PantryStore {
   readonly shoppingList: ShoppingListStore
 
   constructor(private readonly database: DatabaseSync) {
-    this.database.exec(`
-      CREATE TABLE IF NOT EXISTS pantry_items (
-        id TEXT PRIMARY KEY NOT NULL,
-        name TEXT NOT NULL,
-        amount TEXT NOT NULL,
-        category TEXT NOT NULL,
-        use_by TEXT,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        CHECK (use_by IS NULL OR length(use_by) = 10)
-      )
-    `)
-    this.database.exec(`
-      CREATE TABLE IF NOT EXISTS kitchen_equipment (
-        name TEXT PRIMARY KEY NOT NULL,
-        enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1))
-      )
-    `)
-    // Keyed by the original item id, so one item can never have two outcomes.
-    this.database.exec(`
-      CREATE TABLE IF NOT EXISTS pantry_history (
-        item_id TEXT PRIMARY KEY NOT NULL,
-        name TEXT NOT NULL,
-        amount TEXT NOT NULL,
-        category TEXT NOT NULL,
-        use_by TEXT,
-        outcome TEXT NOT NULL CHECK (outcome IN ('consumed', 'discarded')),
-        recorded_at TEXT NOT NULL
-      )
-    `)
-
-    this.database.exec(`
-      CREATE TABLE IF NOT EXISTS reminder_settings (
-        id INTEGER PRIMARY KEY CHECK (id = 1),
-        lead_days INTEGER NOT NULL CHECK (lead_days >= 0)
-      )
-    `)
+    runMigrations(this.database)
     this.database
       .prepare('INSERT OR IGNORE INTO reminder_settings (id, lead_days) VALUES (1, ?)')
       .run(defaultReminderLeadDays)
