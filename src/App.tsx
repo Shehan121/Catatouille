@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CookingPot, LayoutDashboard, Refrigerator, Settings } from 'lucide-react'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { PantryDataPanel } from './features/data/PantryDataPanel'
 import { HistoryPanel } from './features/history/HistoryPanel'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
 import { RemoveItemDialog, type RemovalChoice } from './features/pantry/RemoveItemDialog'
-import { pantryApi } from './lib/api'
+import { ApiError, pantryApi } from './lib/api'
 import type {
   EquipmentOption,
   ExpiryNotification,
@@ -23,8 +23,15 @@ const navigation = [
   { label: 'Equipment', href: '#kitchen', icon: Settings },
 ]
 
+type PageError = { message: string; retry: () => void }
+
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong'
+  if (!(error instanceof Error)) return 'Something went wrong'
+  if (error instanceof ApiError && error.issues.length > 0) {
+    const details = error.issues.map((issue) => (issue.field ? `${issue.field}: ${issue.message}` : issue.message))
+    return `${error.message}. ${details.join('. ')}`
+  }
+  return error.message
 }
 
 async function fetchDashboardData() {
@@ -47,104 +54,154 @@ function App() {
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingItem, setIsSavingItem] = useState(false)
   const [isSavingEquipment, setIsSavingEquipment] = useState(false)
-  const [pageError, setPageError] = useState('')
+  const [hasLoaded, setHasLoaded] = useState(false)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [pageError, setPageError] = useState<PageError | null>(null)
   const [formError, setFormError] = useState('')
   const [notice, setNotice] = useState('')
   const [editingItem, setEditingItem] = useState<PantryItem | null | undefined>(undefined)
   const [removingItem, setRemovingItem] = useState<PantryItem | null>(null)
   const [isRemoving, setIsRemoving] = useState(false)
   const [removeError, setRemoveError] = useState('')
+  const latestRefresh = useRef(0)
+  // State updates arrive too late to stop a fast second click, so track this in a ref.
+  const inFlight = useRef(new Set<string>())
 
-  async function refreshDashboard() {
+  /** Loads everything again. Only the newest request may update the page. */
+  async function refreshDashboard(onError: (error: unknown) => void) {
+    const refresh = ++latestRefresh.current
     try {
       const data = await fetchDashboardData()
+      if (refresh !== latestRefresh.current) return
       setPantryItems(data.pantryItems)
       setEquipment(data.equipment)
       setNotifications(data.notifications)
       setRecipes(data.recipes)
       setHistory(data.history)
-      setPageError('')
+      setHasLoaded(true)
+      setPageError(null)
     } catch (error: unknown) {
-      setPageError(getErrorMessage(error))
+      if (refresh === latestRefresh.current) onError(error)
     } finally {
-      setIsLoading(false)
+      if (refresh === latestRefresh.current) {
+        setIsLoading(false)
+        setIsRefreshing(false)
+      }
+    }
+  }
+
+  function retryLoading() {
+    setIsRefreshing(true)
+    void refreshDashboard(showLoadError)
+  }
+
+  function showLoadError(error: unknown) {
+    setPageError({ message: getErrorMessage(error), retry: retryLoading })
+  }
+
+  /** Shows a confirmed change at once, then reloads what the server derives from it. */
+  function applyChange(message: string, change: () => void) {
+    // A refresh that started before this change would bring the old data back.
+    latestRefresh.current += 1
+    change()
+    setNotice(message)
+    setPageError(null)
+    void refreshDashboard((error) => {
+      setPageError({
+        message: `Your change was saved, but the page could not be updated. ${getErrorMessage(error)}`,
+        retry: retryLoading,
+      })
+    })
+  }
+
+  /** After a failed change the server may still have applied it, so show what it has now. */
+  function resyncQuietly() {
+    void refreshDashboard((error) => {
+      if (!hasLoaded) showLoadError(error)
+    })
+  }
+
+  async function runOnce(key: string, work: () => Promise<void>) {
+    if (inFlight.current.has(key)) return
+    inFlight.current.add(key)
+    try {
+      await work()
+    } finally {
+      inFlight.current.delete(key)
     }
   }
 
   useEffect(() => {
-    let active = true
-    void fetchDashboardData()
-      .then((data) => {
-        if (!active) return
-        setPantryItems(data.pantryItems)
-        setEquipment(data.equipment)
-        setNotifications(data.notifications)
-        setRecipes(data.recipes)
-        setHistory(data.history)
-      })
-      .catch((error: unknown) => {
-        if (active) setPageError(getErrorMessage(error))
-      })
-      .finally(() => {
-        if (active) setIsLoading(false)
-      })
-
+    const firstLoad = window.setTimeout(() => void refreshDashboard(showLoadError))
     return () => {
-      active = false
+      window.clearTimeout(firstLoad)
+      latestRefresh.current += 1
     }
+    // Runs once: later refreshes are started by the actions below.
   }, [])
 
-  async function saveItem(input: PantryItemDraft) {
-    setFormError('')
-    setIsSavingItem(true)
-    try {
-      if (editingItem) {
-        await pantryApi.updatePantryItem(editingItem.id, input)
-        setNotice('Pantry item updated')
-      } else {
-        await pantryApi.createPantryItem(input)
-        setNotice('Pantry item added')
+  function saveItem(input: PantryItemDraft) {
+    return runOnce('item', async () => {
+      setFormError('')
+      setIsSavingItem(true)
+      try {
+        const saved = editingItem
+          ? await pantryApi.updatePantryItem(editingItem.id, input)
+          : await pantryApi.createPantryItem(input)
+        applyChange(editingItem ? 'Pantry item updated' : 'Pantry item added', () => {
+          setPantryItems((items) => [...items.filter((item) => item.id !== saved.id), saved])
+        })
+        setEditingItem(undefined)
+      } catch (error: unknown) {
+        setFormError(getErrorMessage(error))
+        resyncQuietly()
+      } finally {
+        setIsSavingItem(false)
       }
-      setEditingItem(undefined)
-      await refreshDashboard()
-    } catch (error: unknown) {
-      setFormError(getErrorMessage(error))
-    } finally {
-      setIsSavingItem(false)
-    }
+    })
   }
 
-  async function removeItem(item: PantryItem, choice: RemovalChoice) {
-    setRemoveError('')
-    setIsRemoving(true)
-    try {
-      if (choice === 'unrecorded') {
-        await pantryApi.deletePantryItem(item.id)
-        setNotice('Pantry item removed')
-      } else {
-        await pantryApi.recordOutcome(item.id, choice)
-        setNotice(choice === 'consumed' ? `${item.name} recorded as used` : `${item.name} recorded as thrown away`)
+  function removeItem(item: PantryItem, choice: RemovalChoice) {
+    return runOnce('remove', async () => {
+      setRemoveError('')
+      setIsRemoving(true)
+      try {
+        const entry = choice === 'unrecorded' ? null : await pantryApi.recordOutcome(item.id, choice)
+        if (!entry) await pantryApi.deletePantryItem(item.id)
+
+        const message = choice === 'unrecorded'
+          ? 'Pantry item removed'
+          : `${item.name} recorded as ${choice === 'consumed' ? 'used' : 'thrown away'}`
+        applyChange(message, () => {
+          setPantryItems((items) => items.filter((other) => other.id !== item.id))
+          setNotifications((reminders) => reminders.filter((reminder) => reminder.itemId !== item.id))
+          if (entry) setHistory((entries) => [entry, ...entries.filter((other) => other.id !== entry.id)])
+        })
+        setRemovingItem(null)
+      } catch (error: unknown) {
+        setRemoveError(getErrorMessage(error))
+        resyncQuietly()
+      } finally {
+        setIsRemoving(false)
       }
-      setRemovingItem(null)
-      await refreshDashboard()
-    } catch (error: unknown) {
-      setRemoveError(getErrorMessage(error))
-    } finally {
-      setIsRemoving(false)
-    }
+    })
   }
 
-  async function saveEquipment(names: string[]) {
-    setIsSavingEquipment(true)
-    try {
-      await pantryApi.saveEquipment(names)
-      setNotice('Kitchen equipment saved')
-      await refreshDashboard()
-    } catch (error: unknown) {
-      setPageError(getErrorMessage(error))
-    } finally {
-      setIsSavingEquipment(false)
-    }
+  function saveEquipment(names: string[]) {
+    return runOnce('equipment', async () => {
+      setIsSavingEquipment(true)
+      try {
+        const saved = await pantryApi.saveEquipment(names)
+        applyChange('Kitchen equipment saved', () => setEquipment(saved))
+      } catch (error: unknown) {
+        setPageError({
+          message: `Your equipment was not saved. ${getErrorMessage(error)}`,
+          retry: () => void saveEquipment(names),
+        })
+      } finally {
+        setIsSavingEquipment(false)
+      }
+    })
   }
 
   return (
@@ -166,7 +223,7 @@ function App() {
             >
               <Icon size={17} strokeWidth={1.7} aria-hidden="true" />
               <span>{label}</span>
-              {label === 'Pantry' && <span className="nav-count">{pantryItems.length}</span>}
+              {label === 'Pantry' && <span className="nav-count">{hasLoaded ? pantryItems.length : ''}</span>}
             </a>
           ))}
         </nav>
@@ -187,7 +244,9 @@ function App() {
           recipes={recipes}
           isLoading={isLoading}
           isSavingEquipment={isSavingEquipment}
-          error={pageError}
+          error={pageError?.message ?? ''}
+          loadFailed={!hasLoaded && !isLoading}
+          isRetrying={isRefreshing || isSavingEquipment}
           onAddItem={() => {
             setFormError('')
             setEditingItem(null)
@@ -201,16 +260,17 @@ function App() {
             setRemovingItem(item)
           }}
           onSaveEquipment={(names) => void saveEquipment(names)}
-          onRetry={() => void refreshDashboard()}
+          onRetry={() => pageError?.retry()}
         >
           <HistoryPanel
             history={history}
-            emptyMessage="Nothing recorded yet. When you remove an item, say whether you used it or threw it away."
+            emptyMessage={hasLoaded
+              ? 'Nothing recorded yet. When you remove an item, say whether you used it or threw it away.'
+              : isLoading ? 'Loading your food history' : 'Your food history could not be loaded'}
           />
           <PantryDataPanel
             onImported={(message) => {
-              setNotice(message)
-              void refreshDashboard()
+              applyChange(message, () => {})
             }}
           />
         </DashboardPage>

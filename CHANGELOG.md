@@ -15,6 +15,12 @@ local API and database file.
 - Food history: removing an item asks whether it was used or thrown away, and
   keeps a record of it (#23).
 
+### Changed
+
+- Connection, validation and server errors are worded differently, every failure
+  can be retried in place, and a pantry that failed to load is no longer shown as
+  empty (#33).
+
 ### In review
 
 - Saved recipes with SQLite persistence: save and unsave ideas, a saved-recipes

@@ -20,18 +20,55 @@ type ErrorBody = {
   duplicates?: ImportDuplicate[]
 }
 
+/**
+ * connection: no usable answer from the API, so the outcome is unknown.
+ * validation: the API refused the request, so nothing was changed.
+ * server: the API failed while handling the request.
+ */
+export type ApiErrorKind = 'connection' | 'validation' | 'server'
+
+const requestTimeoutMs = 15_000
+const connectionMessage =
+  'Can’t reach the pantry server. Check that it is running and that you are connected, then try again.'
+
 export class ApiError extends Error {
+  readonly kind: ApiErrorKind
   readonly status: number
   readonly issues: FieldIssue[]
   readonly duplicates: ImportDuplicate[]
 
-  constructor(message: string, status: number, body: ErrorBody = {}) {
+  constructor(kind: ApiErrorKind, message: string, status = 0, body: ErrorBody = {}) {
     super(message)
     this.name = 'ApiError'
+    this.kind = kind
     this.status = status
     this.issues = body.issues ?? []
     this.duplicates = body.duplicates ?? []
   }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+function toResponseError(status: number, text: string): ApiError {
+  const parsed = parseJson(text)
+  const body: ErrorBody = typeof parsed === 'object' && parsed !== null ? parsed : {}
+
+  if (status >= 500) {
+    // The API always explains itself in JSON. Anything else comes from a proxy
+    // that could not reach it.
+    return typeof body.error === 'string'
+      ? new ApiError('server', 'The pantry server ran into a problem. Try again in a moment.', status, body)
+      : new ApiError('connection', connectionMessage, status)
+  }
+  if (typeof body.error === 'string') return new ApiError('validation', body.error, status, body)
+  if (status === 413) return new ApiError('validation', 'That is too large for the pantry server to accept.', status)
+  return new ApiError('validation', `The pantry server refused the request (status ${status}).`, status)
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -40,25 +77,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set('content-type', 'application/json')
   }
 
-  const response = await fetch(path, { ...init, headers })
-  if (!response.ok) {
-    const body = await response.text()
-    let message = `Request failed with status ${response.status}`
-    let details: ErrorBody = {}
-    if (body) {
-      try {
-        const parsed = JSON.parse(body) as ErrorBody
-        details = parsed
-        if (typeof parsed.error === 'string') message = parsed.error
-      } catch (error: unknown) {
-        if (!(error instanceof SyntaxError)) throw error
-      }
-    }
-    throw new ApiError(message, response.status, details)
+  let response: Response
+  let text: string
+  try {
+    response = await fetch(path, { ...init, headers, signal: AbortSignal.timeout(requestTimeoutMs) })
+    text = await response.text()
+  } catch {
+    throw new ApiError('connection', connectionMessage)
   }
 
+  if (!response.ok) throw toResponseError(response.status, text)
   if (response.status === 204) return undefined as T
-  return await response.json() as T
+
+  const body = parseJson(text)
+  if (body === undefined) {
+    throw new ApiError('server', 'The pantry server sent an unexpected answer. Try again in a moment.', response.status)
+  }
+  return body as T
 }
 
 export const pantryApi = {

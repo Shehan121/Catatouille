@@ -22,6 +22,8 @@ type DashboardPageProps = {
   onDeleteItem: (item: PantryItem) => void
   onSaveEquipment: (names: string[]) => void
   onRetry: () => void
+  loadFailed?: boolean
+  isRetrying?: boolean
   children?: ReactNode
 }
 
@@ -50,6 +52,8 @@ export function DashboardPage({
   onDeleteItem,
   onSaveEquipment,
   onRetry,
+  loadFailed = false,
+  isRetrying = false,
   children,
 }: DashboardPageProps) {
   const remindersByItem = new Map(notifications.map((reminder) => [reminder.itemId, reminder]))
@@ -130,21 +134,23 @@ export function DashboardPage({
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
-          <button type="button" onClick={onRetry}>Try again</button>
+          <button type="button" onClick={onRetry} disabled={isRetrying}>
+            {isRetrying ? 'Trying…' : 'Try again'}
+          </button>
         </div>
       )}
 
       <section className="summary-row" aria-label="Kitchen summary">
         <div className="summary-item">
-          <strong>{pantryItems.length}</strong>
+          <strong>{loadFailed ? '–' : pantryItems.length}</strong>
           <span>Pantry items</span>
         </div>
         <div className="summary-item">
-          <strong>{notifications.length}</strong>
+          <strong>{loadFailed ? '–' : notifications.length}</strong>
           <span>Expiry reminders</span>
         </div>
         <div className="summary-item">
-          <strong>{recipes.length}</strong>
+          <strong>{loadFailed ? '–' : recipes.length}</strong>
           <span>Recipe ideas</span>
         </div>
       </section>
@@ -157,7 +163,7 @@ export function DashboardPage({
               <p>Search, filter and sort your items</p>
             </div>
             <span className="item-total">
-              {filteredPantryItems.length === pantryItems.length
+              {loadFailed ? '' : filteredPantryItems.length === pantryItems.length
                 ? `${pantryItems.length} items`
                 : `${filteredPantryItems.length} of ${pantryItems.length} items`}
             </span>
@@ -221,6 +227,8 @@ export function DashboardPage({
           )}
           {isLoading ? (
             <p className="empty-note" role="status">Loading your pantry</p>
+          ) : loadFailed ? (
+            <p className="empty-note">Your pantry could not be loaded</p>
           ) : pantryItems.length === 0 ? (
             <p className="empty-note">Your pantry is empty. Add an item to get started.</p>
           ) : filteredPantryItems.length === 0 ? (
@@ -284,7 +292,9 @@ export function DashboardPage({
               <Bell size={17} strokeWidth={1.6} aria-hidden="true" />
             </div>
             {notifications.length === 0 ? (
-              <p className="empty-note">No items due in the next 3 days</p>
+              <p className="empty-note">
+                {loadFailed ? 'Your reminders could not be loaded' : 'No items due in the next 3 days'}
+              </p>
             ) : (
               <ul className="reminder-list">
                 {notifications.map((reminder) => (
@@ -330,7 +340,11 @@ export function DashboardPage({
           </div>
         </div>
         {recipes.length === 0 ? (
-          <p className="empty-note">Add pantry items and choose your equipment to see recipe ideas</p>
+          <p className="empty-note">
+            {loadFailed
+              ? 'Recipe ideas could not be loaded'
+              : 'Add pantry items and choose your equipment to see recipe ideas'}
+          </p>
         ) : (
           <div className="recipe-list">
             {recipes.map((recipe, index) => (
