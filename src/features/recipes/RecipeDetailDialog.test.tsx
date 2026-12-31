@@ -42,6 +42,7 @@ const amounts = () => screen.getAllByRole('listitem').slice(0, 3).map((row) => w
 describe('RecipeDetailDialog', () => {
   beforeEach(() => {
     sessionStorage.clear()
+    localStorage.clear()
     vi.restoreAllMocks()
     // jsdom has no modal dialogs.
     HTMLDialogElement.prototype.showModal = function showModal() { this.open = true }

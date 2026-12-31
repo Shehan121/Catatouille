@@ -1,0 +1,31 @@
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 40px;
+  color: #5d3a1f;
+  background: #f7ead9;
+  border-bottom: 1px solid #e6d0b3;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.offline-banner svg {
+  flex: 0 0 auto;
+}
+
+.offline-banner span {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+@media (max-width: 1000px) {
+  .offline-banner {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+}

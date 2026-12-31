@@ -23,6 +23,8 @@ local API and database file.
 
 ### In review
 
+- Installable app that opens without a connection and shows the last known pantry and
+  opened recipes. Changes are refused offline, never reported as saved (#28).
 - Accounts with email and password, and a separate pantry for every household. All
   data needs a signed-in session. The first account takes over existing data, and the
   database can no longer be opened by older versions (#13).

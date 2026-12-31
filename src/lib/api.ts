@@ -39,6 +39,8 @@ const requestTimeoutMs = 15_000
 const connectionMessage =
   'Can’t reach the pantry server. Check that it is running and that you are connected, then try again.'
 
+const offlineMessage = 'You are offline, so nothing was sent. Connect and try again.'
+
 export class ApiError extends Error {
   readonly kind: ApiErrorKind
   readonly status: number
@@ -87,7 +89,10 @@ function toResponseError(status: number, text: string): ApiError {
   return new ApiError('validation', `The pantry server refused the request (status ${status}).`, status)
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, timeoutMs = requestTimeoutMs): Promise<T> {
+  // Certain to fail, and unlike a lost answer it is also certain that nothing changed.
+  if (init?.method && !navigator.onLine) throw new ApiError('connection', offlineMessage)
+
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) {
     headers.set('content-type', 'application/json')
@@ -96,7 +101,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   let text: string
   try {
-    response = await fetch(path, { ...init, headers, signal: AbortSignal.timeout(requestTimeoutMs) })
+    response = await fetch(path, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) })
     text = await response.text()
   } catch {
     throw new ApiError('connection', connectionMessage)
@@ -114,8 +119,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const pantryApi = {
-  async getSession(): Promise<Session> {
-    return await request<Session>('/api/session')
+  async getSession(timeoutMs?: number): Promise<Session> {
+    return await request<Session>('/api/session', undefined, timeoutMs)
   },
 
   async signIn(email: string, password: string): Promise<{ email: string }> {

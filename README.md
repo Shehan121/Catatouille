@@ -80,6 +80,10 @@ The text is read in the browser with [Tesseract.js](https://github.com/naptha/te
 
 The layout is checked by `e2e/mobile.spec.ts` at 320x568, 390x844, 844x390 and 768x1024 with touch: no sideways scrolling, and controls of at least 44 by 44 pixels. The touch and narrow layouts are in `src/touch.css`. The pantry list follows the width of its own panel, not of the window.
 
+## Installing and offline use
+
+Over `https` or on `localhost`, a production build can be installed like an app. Without a connection it opens, shows the last known pantry with its time, and refuses changes instead of pretending to save them. See [docs/offline.md](docs/offline.md) for supported browsers and limits. `npm run dev` has no offline files; use `npm run build` and `npm run preview` to try them.
+
 ## Printing and sharing recipes
 
 Each recipe idea has Print and Share buttons. Share opens the device's share sheet. Where there is none it copies the text, and where copying is blocked, such as on plain `http`, it shows the text to copy by hand. The text lists the recipe's ingredients as "Already have", "Still need" and "Optional". It uses the recipe's own ingredient names, never your pantry entries, their amounts or dates, and it has no link to your server.
@@ -100,6 +104,7 @@ src/
     dashboard/    Dashboard screen and styles
     data/         Pantry export and import
     history/      Food history list
+    offline/      Message shown without a connection
     pantry/       Pantry item form, removal and bulk changes
     recipes/      Recipe details, cooking mode, print sheet and sharing
     scan/         Label reading on the device

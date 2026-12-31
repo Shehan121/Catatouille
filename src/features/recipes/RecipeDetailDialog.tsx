@@ -1,6 +1,7 @@
 import { Clock3, Minus, Plus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ApiError, pantryApi } from '../../lib/api'
+import { readRecipeCopy, saveRecipeCopy } from '../../lib/offlineCopy'
 import type { EquipmentOption, RecipeDetail } from '../../types'
 import { readCookingProgress, saveCookingProgress, type CookingProgress } from './cookingProgress'
 import { describeAmount, maxServings } from './quantities'
@@ -20,6 +21,7 @@ type RecipeDetailDialogProps = {
 export function RecipeDetailDialog({ recipeId, onClose, ...props }: RecipeDetailDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
+  const [isCopy, setIsCopy] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
@@ -34,10 +36,17 @@ export function RecipeDetailDialog({ recipeId, onClose, ...props }: RecipeDetail
     let isCurrent = true
     pantryApi.getRecipe(recipeId)
       .then((loaded) => {
+        saveRecipeCopy(loaded)
         if (isCurrent) setRecipe(loaded)
       })
       .catch((error: unknown) => {
         if (!isCurrent) return
+        const copy = error instanceof ApiError && error.kind === 'connection' ? readRecipeCopy(recipeId) : null
+        if (copy) {
+          setRecipe(copy)
+          setIsCopy(true)
+          return
+        }
         setLoadError(error instanceof ApiError && error.status === 404
           ? 'This recipe is no longer in the catalog.'
           : `The recipe could not be loaded. ${error instanceof Error ? error.message : ''}`)
@@ -66,6 +75,11 @@ export function RecipeDetailDialog({ recipeId, onClose, ...props }: RecipeDetail
         </div>
         <button className="dialog-close" type="button" onClick={onClose} aria-label="Close recipe">×</button>
       </div>
+      {isCopy && (
+        <p className="detail-note" role="status">
+          No connection. What you have in your pantry is from the last time you opened this recipe.
+        </p>
+      )}
       {recipe ? (
         <RecipeContent recipe={recipe} {...props} />
       ) : loadError ? (

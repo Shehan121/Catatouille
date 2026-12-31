@@ -135,3 +135,16 @@ export type RecipeDetail = {
   steps: Array<{ text: string; minutes: number }>
   estimatedCaloriesPerServing: number
 }
+
+/** Everything the page shows, loaded together. */
+export type DashboardData = {
+  pantryItems: PantryItem[]
+  equipment: EquipmentOption[]
+  notifications: ExpiryNotification[]
+  today: string
+  reminderSettings: ReminderSettings
+  recipes: RecipeSuggestion[]
+  shoppingItems: ShoppingItem[]
+  history: HistoryEntry[]
+  favorites: SavedRecipe[]
+}

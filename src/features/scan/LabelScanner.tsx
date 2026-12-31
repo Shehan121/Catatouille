@@ -1,5 +1,6 @@
 import { Camera, ImageUp } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { getDeviceToday } from '../../lib/offlineCopy'
 import { parseLabel, type ScanConfidence, type ScanResult } from './parseLabel'
 import { readLabel, ScanError } from './readLabel'
 import './scan.css'
@@ -22,15 +23,6 @@ type ScanState =
 const confidenceLabels: Record<ScanConfidence, string> = {
   clear: 'Read clearly',
   check: 'Please check',
-}
-
-function getToday(): string {
-  const now = new Date()
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, '0'),
-    String(now.getDate()).padStart(2, '0'),
-  ].join('-')
 }
 
 function formatDate(value: string): string {
@@ -72,7 +64,7 @@ export function LabelScanner({ name, useBy, onScanned, onUseName, onUseDate }: L
       })
       if (controller.signal.aborted) return
       const result = parseLabel(lines, {
-        today: getToday(),
+        today: getDeviceToday(),
         monthFirst: navigator.language === 'en-US',
       })
       setState({ status: 'done', result })
