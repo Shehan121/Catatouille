@@ -7,7 +7,8 @@ import {
   runMigrations,
   type Migration,
 } from '../src/migrations.js'
-import { PantryStore } from '../src/store.js'
+import { KitchenDatabase } from '../src/kitchenDatabase.js'
+import { openFirstHousehold } from './helpers.js'
 
 test('migrations upgrade an original-schema database and preserve existing rows', () => {
   const database = new DatabaseSync(':memory:')
@@ -46,7 +47,7 @@ test('migrations upgrade an original-schema database and preserve existing rows'
 
     assert.equal(getSchemaVersion(database), 0)
 
-    const store = new PantryStore(database)
+    const store = openFirstHousehold(database)
     assert.equal(getSchemaVersion(database), defaultMigrations.length)
 
     const items = store.list()
@@ -109,7 +110,7 @@ test('database newer than supported schema version fails fast', () => {
     database.exec(`PRAGMA user_version = ${futureVersion}`)
 
     assert.throws(
-      () => new PantryStore(database),
+      () => new KitchenDatabase(database),
       new RegExp(`Database schema version ${futureVersion} is newer than supported version ${defaultMigrations.length}`),
     )
   } finally {
@@ -121,7 +122,7 @@ test('a database that already has the newer tables upgrades without losing them'
   const database = new DatabaseSync(':memory:')
   try {
     // Simulate a database whose tables were created on startup, before versioned migrations.
-    runMigrations(database)
+    runMigrations(database, defaultMigrations.slice(0, 6))
     database.exec('DROP INDEX idx_pantry_items_use_by')
     database.exec('PRAGMA user_version = 0')
     database.exec(`
@@ -134,7 +135,7 @@ test('a database that already has the newer tables upgrades without losing them'
       VALUES ('buy-1', 'green-goddess-bowl', 'Green goddess bowl');
     `)
 
-    const store = new PantryStore(database)
+    const store = openFirstHousehold(database)
     assert.equal(getSchemaVersion(database), defaultMigrations.length)
     assert.deepEqual(store.listHistory().map(({ id, outcome }) => ({ id, outcome })), [{ id: 'eaten-1', outcome: 'consumed' }])
     assert.deepEqual(store.getReminderSettings(), { leadDays: 7 })

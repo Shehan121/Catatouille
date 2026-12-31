@@ -3,12 +3,16 @@ import { CookingPot, Heart, LayoutDashboard, Refrigerator, Settings, ShoppingBas
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { PantryDataPanel } from './features/data/PantryDataPanel'
 import { HistoryPanel } from './features/history/HistoryPanel'
+import { OfflineBanner } from './features/offline/OfflineBanner'
 import { BulkRemoveDialog, BulkUpdateDialog, type BulkReport } from './features/pantry/BulkDialogs'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
 import { RemoveItemDialog, type RemovalChoice } from './features/pantry/RemoveItemDialog'
+import { RecipeDetailDialog } from './features/recipes/RecipeDetailDialog'
+import { useOpenRecipe } from './features/recipes/recipeLink'
 import { SetupPanel } from './features/setup/SetupPanel'
 import { readSetupRecord, saveSetupRecord, type SetupRecord } from './features/setup/setupRecord'
 import { ApiError, pantryApi } from './lib/api'
+import { getDeviceToday, getReminders, saveOfflineCopy, type OfflineCopy } from './lib/offlineCopy'
 import {
   deliverReminders,
   disableNotifications,
@@ -18,6 +22,7 @@ import {
 import type {
   AddRecipeSummary,
   BulkRequest,
+  DashboardData,
   EquipmentOption,
   ExpiryNotification,
   HistoryEntry,
@@ -28,6 +33,7 @@ import type {
   ShoppingItem,
 } from './types'
 import './App.css'
+import './touch.css'
 
 const navigation = [
   { label: 'Overview', href: '#overview', icon: LayoutDashboard },
@@ -41,6 +47,7 @@ const navigation = [
 type PageError = { message: string; retry: () => void }
 
 const reminderCheckInterval = 15 * 60 * 1000
+const reconnectInterval = 20 * 1000
 
 function getErrorMessage(error: unknown): string {
   if (!(error instanceof Error)) return 'Something went wrong'
@@ -51,7 +58,7 @@ function getErrorMessage(error: unknown): string {
   return error.message
 }
 
-async function fetchDashboardData() {
+async function fetchDashboardData(): Promise<DashboardData> {
   const [
     pantryItems,
     equipment,
@@ -91,7 +98,7 @@ function describeAddedRecipe({ added, combined, alreadyListed }: AddRecipeSummar
     return `${total} ${total === 1 ? 'ingredient' : 'ingredients'} added to your shopping list${combinedNote}`
   }
   return alreadyListed > 0
-    ? 'This recipe is already on your shopping list'
+    ? 'This recipe is already on your shopping list. Its amounts were not changed'
     : 'Your pantry already has everything for this recipe'
 }
 
@@ -102,7 +109,14 @@ function describeBulkChange(change: BulkRequest, count: number): string {
   return `${items} recorded as ${change.outcome === 'consumed' ? 'used' : 'thrown away'}`
 }
 
-function App() {
+type AppProps = {
+  email: string
+  /** Shown right away when the server could not be reached. */
+  offlineCopy: OfflineCopy | null
+  onSignOut: () => Promise<void>
+}
+
+function App({ email, offlineCopy, onSignOut }: AppProps) {
   const [pantryItems, setPantryItems] = useState<PantryItem[]>([])
   const [equipment, setEquipment] = useState<EquipmentOption[]>([])
   const [notifications, setNotifications] = useState<ExpiryNotification[]>([])
@@ -137,9 +151,36 @@ function App() {
   const [isSetupOpen, setIsSetupOpen] = useState(false)
   const [isSavingSetup, setIsSavingSetup] = useState(false)
   const [setupError, setSetupError] = useState('')
+  const [openRecipeId, closeRecipe] = useOpenRecipe()
+  const [isOffline, setIsOffline] = useState(offlineCopy !== null)
+  const [confirmedAt, setConfirmedAt] = useState<string | null>(null)
+  // For handlers that outlive a render. Set together with the state of the same name.
+  const isOfflineRef = useRef(offlineCopy !== null)
+  const hasLoadedRef = useRef(false)
   const latestRefresh = useRef(0)
   // State updates arrive too late to stop a fast second click, so track this in a ref.
   const inFlight = useRef(new Set<string>())
+
+  function showData(data: DashboardData, savedAt: string) {
+    setPantryItems(data.pantryItems)
+    setEquipment(data.equipment)
+    setNotifications(data.notifications)
+    setToday(data.today)
+    setLeadDays(data.reminderSettings.leadDays)
+    setRecipes(data.recipes)
+    setFavorites(data.favorites)
+    setShoppingItems(data.shoppingItems)
+    setHistory(data.history)
+    setConfirmedAt(savedAt)
+    hasLoadedRef.current = true
+    setHasLoaded(true)
+  }
+
+  function changeConnection(isNowOffline: boolean) {
+    if (isOfflineRef.current && !isNowOffline) setNotice('Connected again. Your pantry is up to date')
+    isOfflineRef.current = isNowOffline
+    setIsOffline(isNowOffline)
+  }
 
   /** Loads everything again. Only the newest request may update the page. */
   async function refreshDashboard(onError: (error: unknown) => void) {
@@ -147,19 +188,15 @@ function App() {
     try {
       const data = await fetchDashboardData()
       if (refresh !== latestRefresh.current) return
-      setPantryItems(data.pantryItems)
-      setEquipment(data.equipment)
-      setNotifications(data.notifications)
-      setToday(data.today)
-      setLeadDays(data.reminderSettings.leadDays)
-      setRecipes(data.recipes)
-      setFavorites(data.favorites)
-      setShoppingItems(data.shoppingItems)
-      setHistory(data.history)
-      setHasLoaded(true)
+      const now = new Date()
+      showData(data, now.toISOString())
+      saveOfflineCopy(email, data, now)
+      changeConnection(false)
       setPageError(null)
     } catch (error: unknown) {
-      if (refresh === latestRefresh.current) onError(error)
+      if (refresh !== latestRefresh.current) return
+      if (error instanceof ApiError && error.kind === 'connection') changeConnection(true)
+      onError(error)
     } finally {
       if (refresh === latestRefresh.current) {
         setIsLoading(false)
@@ -174,6 +211,8 @@ function App() {
   }
 
   function showLoadError(error: unknown) {
+    // The offline banner already explains this, and what is on the page is still useful.
+    if (hasLoadedRef.current && isOfflineRef.current) return
     setPageError({ message: getErrorMessage(error), retry: retryLoading })
   }
 
@@ -210,13 +249,60 @@ function App() {
   }
 
   useEffect(() => {
-    const firstLoad = window.setTimeout(() => void refreshDashboard(showLoadError))
+    const firstLoad = window.setTimeout(() => {
+      if (offlineCopy) {
+        const { data, savedAt } = offlineCopy
+        const today = getDeviceToday()
+        const reminders = getReminders(data.pantryItems, data.reminderSettings.leadDays, today)
+        showData({ ...data, today, notifications: reminders }, savedAt)
+        setIsLoading(false)
+      }
+      void refreshDashboard(showLoadError)
+    })
     return () => {
       window.clearTimeout(firstLoad)
       latestRefresh.current += 1
     }
     // Runs once: later refreshes are started by the actions below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    function goOffline() {
+      changeConnection(true)
+    }
+    window.addEventListener('offline', goOffline)
+    return () => window.removeEventListener('offline', goOffline)
+  }, [])
+
+  useEffect(() => {
+    if (!isOffline) return
+    let isChecking = false
+    async function reconnect() {
+      if (isChecking || !navigator.onLine || document.hidden) return
+      isChecking = true
+      try {
+        // One small request, so an unreachable server is not asked for everything each time.
+        await pantryApi.getSession()
+        await refreshDashboard(showLoadError)
+      } catch {
+        // Still out of reach. The banner stays and the next check tries again.
+      } finally {
+        isChecking = false
+      }
+    }
+    const check = () => void reconnect()
+    const timer = window.setInterval(check, reconnectInterval)
+    window.addEventListener('online', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('online', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+    // The account never changes while this is on the page, so refreshing always means the same.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOffline])
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -456,9 +542,9 @@ function App() {
     })
   }
 
-  function addRecipeToShoppingList(recipeId: string) {
+  function addRecipeToShoppingList(recipeId: string, servings?: number) {
     return changeShoppingList('Your shopping list was not updated.', async () => {
-      const { items, summary } = await pantryApi.addRecipeToShoppingList(recipeId)
+      const { items, summary } = await pantryApi.addRecipeToShoppingList(recipeId, servings)
       applyChange(describeAddedRecipe(summary), () => setShoppingItems(items))
     })
   }
@@ -484,6 +570,19 @@ function App() {
       applyChange(`${item.name} removed from your shopping list`, () => {
         setShoppingItems((items) => items.filter((other) => other.id !== item.id))
       })
+    })
+  }
+
+  function signOut() {
+    return runOnce('sign-out', async () => {
+      try {
+        await onSignOut()
+      } catch (error: unknown) {
+        setPageError({
+          message: `You are still signed in. ${getErrorMessage(error)}`,
+          retry: () => void signOut(),
+        })
+      }
     })
   }
 
@@ -534,14 +633,21 @@ function App() {
           ))}
         </nav>
 
-        <p className="sidebar-note">Your local pantry</p>
+        <p className="sidebar-note">Your household’s pantry</p>
       </aside>
 
       <div className="workspace">
         <header className="topbar">
           <span className="breadcrumb">Overview</span>
-          <span className="demo-label">Saved on this server</span>
+          <span className="account-status">
+            <span className="demo-label" title={email}>{email}</span>
+            <button className="sign-out" type="button" onClick={() => void signOut()}>Sign out</button>
+          </span>
         </header>
+
+        {isOffline && hasLoaded && (
+          <OfflineBanner confirmedAt={confirmedAt} isChecking={isRefreshing} onReconnect={retryLoading} />
+        )}
 
         <DashboardPage
           pantryItems={pantryItems}
@@ -618,6 +724,18 @@ function App() {
             error={formError}
             onClose={() => setEditingItem(undefined)}
             onSubmit={(input) => void saveItem(input)}
+          />
+        )}
+        {openRecipeId !== null && (
+          <RecipeDetailDialog
+            key={openRecipeId}
+            recipeId={openRecipeId}
+            equipment={equipment}
+            notice={notice}
+            error={pageError?.message ?? ''}
+            isSavingShopping={isSavingShopping}
+            onAddToList={(recipeId, servings) => void addRecipeToShoppingList(recipeId, servings)}
+            onClose={closeRecipe}
           />
         )}
         {removingItem && (

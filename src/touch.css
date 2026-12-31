@@ -1,0 +1,191 @@
+/*
+ * Narrow and touch layouts. The pantry adapts to the width of its own panel, because
+ * the sidebar takes up much of a small tablet. Import this after the feature styles.
+ */
+.pantry-panel {
+  container-type: inline-size;
+}
+
+.select-cell label {
+  display: grid;
+  place-items: center;
+}
+
+.select-all-text {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .pantry-table-head,
+  .pantry-row {
+    grid-template-columns: 44px minmax(0, 1.5fr) minmax(80px, 0.7fr) minmax(88px, 0.65fr) 92px;
+  }
+}
+
+@container (max-width: 640px) {
+  .pantry-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pantry-search {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 480px) {
+  .pantry-table-head {
+    display: flex;
+  }
+
+  .pantry-table-head > :not(.select-cell) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .pantry-table-head .select-cell label {
+    grid-auto-flow: column;
+    justify-content: start;
+    gap: 8px;
+  }
+
+  .select-all-text {
+    display: inline;
+    font-size: 12px;
+  }
+
+  .pantry-row {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'select name actions'
+      'select amount date';
+    column-gap: 4px;
+    padding: 8px 0;
+  }
+
+  .pantry-row .select-cell {
+    grid-area: select;
+    margin-left: -8px;
+  }
+
+  .pantry-row .ingredient-name {
+    grid-area: name;
+  }
+
+  .pantry-row .ingredient-name strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pantry-row .ingredient-amount {
+    grid-area: amount;
+    overflow-wrap: anywhere;
+  }
+
+  .pantry-row .ingredient-date {
+    grid-area: date;
+  }
+
+  .pantry-row .item-actions {
+    grid-area: actions;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .primary-button,
+  .secondary-button,
+  .favorite-button,
+  .clear-filters,
+  .empty-note button,
+  .error-banner button,
+  .select-cell label,
+  .pantry-controls input,
+  .pantry-controls select,
+  .item-form input,
+  .item-form select,
+  .setup-details input,
+  .reminder-settings label,
+  .reminder-lead select,
+  .equipment-form label,
+  .setup-panel label {
+    min-height: 44px;
+  }
+
+  .item-actions button,
+  .saved-list li > button,
+  .toast button,
+  .dialog-close {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 auto;
+  }
+
+  .select-cell label {
+    min-width: 44px;
+  }
+
+  /* iOS zooms the page when a smaller field gets focus. */
+  .pantry-controls input,
+  .pantry-controls select,
+  .item-form input,
+  .item-form select,
+  .reminder-lead select,
+  .setup-details input,
+  .copy-recipe textarea {
+    font-size: 16px;
+  }
+
+  .select-cell input,
+  .equipment-form input,
+  .reminder-toggle input,
+  .shopping-list input,
+  .setup-panel input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+  }
+
+  .setup-details input,
+  .setup-details input[type='date'] {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .setup-details {
+    width: 100%;
+  }
+
+  .recipe-row {
+    align-items: start;
+  }
+}
+
+@media (max-width: 760px) {
+  /* Keeps a focused or linked control out from under the bottom navigation. */
+  html {
+    scroll-padding-bottom: 80px;
+  }
+
+  .main-nav {
+    gap: 0;
+  }
+
+  .nav-link {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 4px 0;
+    font-size: clamp(10px, 2.9vw, 11px);
+  }
+
+  .toast {
+    right: 16px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    left: 16px;
+    max-width: none;
+    justify-content: space-between;
+    padding: 4px 4px 4px 16px;
+  }
+}

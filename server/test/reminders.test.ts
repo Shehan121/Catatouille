@@ -7,8 +7,7 @@ import {
   selectUndelivered,
 } from '../../src/lib/reminderNotifications.js'
 import { getCalendarToday, getExpiryNotifications, type ExpiryNotification } from '../src/services.js'
-import { PantryStore } from '../src/store.js'
-import { withApi } from './helpers.js'
+import { openFirstHousehold, withApi } from './helpers.js'
 
 function reminder(itemId: string, useBy: string): ExpiryNotification {
   return { itemId, itemName: itemId, useBy, daysUntilUseBy: 1, message: 'Use tomorrow' }
@@ -49,8 +48,8 @@ test('a lead time of zero lists only items due today or overdue', () => {
 test('reopening the store keeps the saved lead time', () => {
   const database = new DatabaseSync(':memory:')
   try {
-    new PantryStore(database).setReminderSettings({ leadDays: 0 })
-    assert.equal(new PantryStore(database).getReminderSettings().leadDays, 0)
+    openFirstHousehold(database).setReminderSettings({ leadDays: 0 })
+    assert.equal(openFirstHousehold(database).getReminderSettings().leadDays, 0)
   } finally {
     database.close()
   }

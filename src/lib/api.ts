@@ -12,9 +12,11 @@ import type {
   PantryItem,
   PantryItemDraft,
   PantryOutcome,
+  RecipeDetail,
   RecipeSuggestion,
   ReminderSettings,
   SavedRecipe,
+  Session,
   ShoppingItem,
 } from '../types'
 
@@ -37,6 +39,8 @@ const requestTimeoutMs = 15_000
 const connectionMessage =
   'Can’t reach the pantry server. Check that it is running and that you are connected, then try again.'
 
+const offlineMessage = 'You are offline, so nothing was sent. Connect and try again.'
+
 export class ApiError extends Error {
   readonly kind: ApiErrorKind
   readonly status: number
@@ -51,6 +55,14 @@ export class ApiError extends Error {
     this.issues = body.issues ?? []
     this.duplicates = body.duplicates ?? []
   }
+}
+
+const sessionEndedListeners = new Set<() => void>()
+
+/** Calls back when the server no longer accepts this browser's session. */
+export function onSessionEnded(listener: () => void): () => void {
+  sessionEndedListeners.add(listener)
+  return () => sessionEndedListeners.delete(listener)
 }
 
 function parseJson(text: string): unknown {
@@ -77,7 +89,10 @@ function toResponseError(status: number, text: string): ApiError {
   return new ApiError('validation', `The pantry server refused the request (status ${status}).`, status)
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, timeoutMs = requestTimeoutMs): Promise<T> {
+  // Certain to fail, and unlike a lost answer it is also certain that nothing changed.
+  if (init?.method && !navigator.onLine) throw new ApiError('connection', offlineMessage)
+
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) {
     headers.set('content-type', 'application/json')
@@ -86,12 +101,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   let text: string
   try {
-    response = await fetch(path, { ...init, headers, signal: AbortSignal.timeout(requestTimeoutMs) })
+    response = await fetch(path, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) })
     text = await response.text()
   } catch {
     throw new ApiError('connection', connectionMessage)
   }
 
+  if (response.status === 401) sessionEndedListeners.forEach((listener) => listener())
   if (!response.ok) throw toResponseError(response.status, text)
   if (response.status === 204) return undefined as T
 
@@ -103,6 +119,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const pantryApi = {
+  async getSession(timeoutMs?: number): Promise<Session> {
+    return await request<Session>('/api/session', undefined, timeoutMs)
+  },
+
+  async signIn(email: string, password: string): Promise<{ email: string }> {
+    const result = await request<{ account: { email: string } }>('/api/session', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    return result.account
+  },
+
+  async signUp(email: string, password: string): Promise<{ email: string }> {
+    const result = await request<{ account: { email: string } }>('/api/accounts', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    return result.account
+  },
+
+  async signOut(): Promise<void> {
+    await request<void>('/api/session', { method: 'DELETE' })
+  },
+
   async listPantry(): Promise<PantryItem[]> {
     const result = await request<{ items: PantryItem[] }>('/api/pantry')
     return result.items
@@ -196,10 +236,11 @@ export const pantryApi = {
 
   async addRecipeToShoppingList(
     recipeId: string,
+    servings?: number,
   ): Promise<{ items: ShoppingItem[]; summary: AddRecipeSummary }> {
     return request('/api/shopping-list/recipes', {
       method: 'POST',
-      body: JSON.stringify({ recipeId }),
+      body: JSON.stringify({ recipeId, servings }),
     })
   },
 
@@ -218,6 +259,11 @@ export const pantryApi = {
   async listRecipes(): Promise<RecipeSuggestion[]> {
     const result = await request<{ recipes: RecipeSuggestion[] }>('/api/recipes')
     return result.recipes
+  },
+
+  async getRecipe(id: string): Promise<RecipeDetail> {
+    const result = await request<{ recipe: RecipeDetail }>(`/api/recipes/${encodeURIComponent(id)}`)
+    return result.recipe
   },
 
   async listFavorites(): Promise<SavedRecipe[]> {

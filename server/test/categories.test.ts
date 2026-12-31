@@ -7,7 +7,8 @@ import {
   normalizeCategoryValue,
 } from '../src/categories.js'
 import { createPantryItemSchema, updatePantryItemSchema } from '../src/schemas.js'
-import { PantryStore } from '../src/store.js'
+import { KitchenDatabase } from '../src/kitchenDatabase.js'
+import { openFirstHousehold } from './helpers.js'
 
 test('category catalog defines distinct icon names and validates create/update payloads', () => {
   const icons = new Set(categoryCatalog.map((entry) => entry.icon))
@@ -47,7 +48,7 @@ test('category normalization maps known free-text values and flags unmapped ones
   assert.deepEqual(normalizeCategoryValue('Snack bars'), { category: 'Other', mapped: false })
 })
 
-test('PantryStore migrates legacy free-text categories and reports unmapped rows', () => {
+test('KitchenDatabase migrates legacy free-text categories and reports unmapped rows', () => {
   const database = new DatabaseSync(':memory:')
   try {
     database.exec(`
@@ -82,19 +83,20 @@ test('PantryStore migrates legacy free-text categories and reports unmapped rows
       warnings.push(args)
     }
 
-    let store: PantryStore
+    let kitchen: KitchenDatabase
     try {
-      store = new PantryStore(database)
+      kitchen = new KitchenDatabase(database)
     } finally {
       console.warn = originalWarn
     }
 
-    assert.equal(store.categoryMigrationReport.updatedCount, 3)
-    assert.deepEqual(store.categoryMigrationReport.unmappedCategories, [
+    assert.equal(kitchen.categoryMigrationReport.updatedCount, 3)
+    assert.deepEqual(kitchen.categoryMigrationReport.unmappedCategories, [
       { id: '4', originalCategory: 'Movie snacks' },
     ])
     assert.equal(warnings.length, 1)
 
+    const store = openFirstHousehold(database)
     assert.equal(store.get('1')?.category, 'Dairy')
     assert.equal(store.get('2')?.category, 'Produce')
     assert.equal(store.get('3')?.category, 'Pantry')

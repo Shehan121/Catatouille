@@ -90,12 +90,37 @@ export const updateReminderSettingsSchema = z.object({
   leadDays: z.number().int().min(0).max(maxReminderLeadDays),
 }).strict()
 
+/** Keep in step with maxServings in src/features/recipes/quantities.ts. */
+export const maxServings = 24
+
 export const addRecipeToShoppingListSchema = z.object({
   recipeId: z.string().min(1).max(120),
+  /** Left out for the number of servings the recipe is written for. */
+  servings: z.number().int().min(1).max(maxServings).optional(),
 }).strict()
 
 export const updateShoppingItemSchema = z.object({ purchased: z.boolean() }).strict()
 
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email('Enter a valid email address'))
+
+/** Signing in must not hint at the rules for passwords, so only signing up checks them. */
+export const credentialsSchema = z.object({
+  email,
+  password: z.string().min(1, 'Enter your password').max(200),
+}).strict()
+
+/** Keep in step with minPasswordLength in src/features/account/SignInPage.tsx. */
+export const minPasswordLength = 10
+
+export const newCredentialsSchema = z.object({
+  email,
+  password: z
+    .string()
+    .min(minPasswordLength, `Use at least ${minPasswordLength} characters for your password`)
+    .max(200, 'Use at most 200 characters for your password'),
+}).strict()
+
+export type Credentials = z.infer<typeof credentialsSchema>
 export type CreatePantryItem = z.infer<typeof createPantryItemSchema>
 export type UpdatePantryItem = z.infer<typeof updatePantryItemSchema>
 export type ReminderSettings = z.infer<typeof updateReminderSettingsSchema>

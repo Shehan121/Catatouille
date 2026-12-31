@@ -4,8 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { recipeCatalog } from '../src/catalog.js'
 import { getMissingIngredients } from '../src/services.js'
 import type { ShoppingItem } from '../src/shoppingList.js'
-import { PantryStore } from '../src/store.js'
-import { withApi } from './helpers.js'
+import { openFirstHousehold, withApi } from './helpers.js'
 
 function amounts(items: ShoppingItem[]): Record<string, string> {
   return Object.fromEntries(items.map(({ name, amount }) => [name, amount]))
@@ -87,13 +86,13 @@ test('the shopping list survives reopening the database', () => {
   const database = new DatabaseSync(':memory:')
   try {
     const recipe = recipeCatalog[0]
-    const list = new PantryStore(database).shoppingList
+    const list = openFirstHousehold(database).shoppingList
     list.addRecipe(recipe, getMissingIngredients(recipe, []))
     list.setPurchased(list.list()[0].id, true)
     const before = list.list()
 
     assert.equal(before.length, recipe.ingredients.length)
-    assert.deepEqual(new PantryStore(database).shoppingList.list(), before)
+    assert.deepEqual(openFirstHousehold(database).shoppingList.list(), before)
   } finally {
     database.close()
   }

@@ -92,12 +92,12 @@ export async function deliverReminders(reminders: ExpiryNotification[]): Promise
     const undelivered = selectUndelivered(reminders, delivered)
     if (undelivered.length === 0) return
 
-    await navigator.serviceWorker.register('/reminder-worker.js')
+    await navigator.serviceWorker.register('/sw.js')
     const registration = await navigator.serviceWorker.ready
     const { title, body } = describeReminders(undelivered)
     await registration.showNotification(title, {
       body,
-      icon: '/catatouille.svg',
+      icon: '/icons/icon-192.png',
       tag: undelivered.map(reminderKey).join(','),
     })
     localStorage.setItem(deliveredKey, JSON.stringify(recordDelivered(reminders, delivered)))

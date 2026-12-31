@@ -10,6 +10,23 @@ export default defineConfig({
     baseURL,
     trace: 'retain-on-failure',
   },
+  projects: [
+    { name: 'setup', testMatch: /.*\.setup\.ts/ },
+    {
+      name: 'chromium',
+      testIgnore: /offline\.spec\.ts/,
+      dependencies: ['setup'],
+      // Written by e2e/account.setup.ts, so every spec starts signed in.
+      use: { storageState: 'test-results/.auth/cook.json' },
+    },
+    {
+      // Offline files only exist in a production build.
+      name: 'production build',
+      testMatch: /offline\.spec\.ts/,
+      dependencies: ['setup'],
+      use: { storageState: 'test-results/.auth/cook.json', baseURL: 'http://127.0.0.1:5175' },
+    },
+  ],
   webServer: [
     {
       command: 'npm run test:e2e:api',
@@ -31,6 +48,16 @@ export default defineConfig({
       },
       reuseExistingServer: false,
       timeout: 30_000,
+    },
+    {
+      command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 5175 --strictPort',
+      url: 'http://127.0.0.1:5175',
+      env: {
+        ...process.env,
+        API_PROXY_TARGET: 'http://127.0.0.1:3301',
+      },
+      reuseExistingServer: false,
+      timeout: 60_000,
     },
   ],
 })

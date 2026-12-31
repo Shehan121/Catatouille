@@ -1,5 +1,11 @@
 import type { PantryCategory } from './lib/categories'
 
+export type Session = {
+  account: { email: string } | null
+  isSignUpOpen: boolean
+  isFirstAccount: boolean
+}
+
 export type PantryItem = {
   id: string
   name: string
@@ -114,4 +120,31 @@ export type RecipeSuggestion = {
   requiredEquipment: string[]
   minutes: number
   estimatedCaloriesPerServing: number
+}
+
+export type RecipeDetail = {
+  id: string
+  name: string
+  description: string
+  servings: number
+  minutes: number
+  requiredEquipment: string[]
+  /** Quantities are for `servings`. */
+  ingredients: Array<{ label: string; quantity: number; unit: string; pantryItem: string | null }>
+  optionalIngredients: string[]
+  steps: Array<{ text: string; minutes: number }>
+  estimatedCaloriesPerServing: number
+}
+
+/** Everything the page shows, loaded together. */
+export type DashboardData = {
+  pantryItems: PantryItem[]
+  equipment: EquipmentOption[]
+  notifications: ExpiryNotification[]
+  today: string
+  reminderSettings: ReminderSettings
+  recipes: RecipeSuggestion[]
+  shoppingItems: ShoppingItem[]
+  history: HistoryEntry[]
+  favorites: SavedRecipe[]
 }

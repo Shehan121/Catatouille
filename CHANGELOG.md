@@ -23,6 +23,17 @@ local API and database file.
 
 ### In review
 
+- Installable app that opens without a connection and shows the last known pantry and
+  opened recipes. Changes are refused offline, never reported as saved (#28).
+- Accounts with email and password, and a separate pantry for every household. All
+  data needs a signed-in session. The first account takes over existing data, and the
+  database can no longer be opened by older versions (#13).
+- Label scanning: a photo or picture of a label fills in the item name and use-by
+  date for review. The text is read on the device, not by a service (#7).
+- Pantry layout for phones and tablets: stacked rows, larger touch targets, clearer
+  focus outlines, and no sideways scrolling (#34).
+- Recipe details with ingredients, equipment, timing and steps, for ideas and saved
+  recipes, adjustable servings, and a cooking mode with steps to check off (#29).
 - Guided setup for a new kitchen: choose equipment and starter items in two steps
   that never block the page, plus next steps in the empty pantry and recipe
   sections (#30).
