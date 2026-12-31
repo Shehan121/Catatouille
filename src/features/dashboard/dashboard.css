@@ -768,12 +768,6 @@
   border-color: #e8d2c8;
 }
 
-.recipe-row:target {
-  background: #eef0ea;
-  outline: 2px solid #526a4d33;
-  outline-offset: 2px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

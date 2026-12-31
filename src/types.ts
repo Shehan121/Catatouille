@@ -115,3 +115,17 @@ export type RecipeSuggestion = {
   minutes: number
   estimatedCaloriesPerServing: number
 }
+
+export type RecipeDetail = {
+  id: string
+  name: string
+  description: string
+  servings: number
+  minutes: number
+  requiredEquipment: string[]
+  /** Quantities are for `servings`. */
+  ingredients: Array<{ label: string; quantity: number; unit: string; pantryItem: string | null }>
+  optionalIngredients: string[]
+  steps: Array<{ text: string; minutes: number }>
+  estimatedCaloriesPerServing: number
+}

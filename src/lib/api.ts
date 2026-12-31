@@ -12,6 +12,7 @@ import type {
   PantryItem,
   PantryItemDraft,
   PantryOutcome,
+  RecipeDetail,
   RecipeSuggestion,
   ReminderSettings,
   SavedRecipe,
@@ -196,10 +197,11 @@ export const pantryApi = {
 
   async addRecipeToShoppingList(
     recipeId: string,
+    servings?: number,
   ): Promise<{ items: ShoppingItem[]; summary: AddRecipeSummary }> {
     return request('/api/shopping-list/recipes', {
       method: 'POST',
-      body: JSON.stringify({ recipeId }),
+      body: JSON.stringify({ recipeId, servings }),
     })
   },
 
@@ -218,6 +220,11 @@ export const pantryApi = {
   async listRecipes(): Promise<RecipeSuggestion[]> {
     const result = await request<{ recipes: RecipeSuggestion[] }>('/api/recipes')
     return result.recipes
+  },
+
+  async getRecipe(id: string): Promise<RecipeDetail> {
+    const result = await request<{ recipe: RecipeDetail }>(`/api/recipes/${encodeURIComponent(id)}`)
+    return result.recipe
   },
 
   async listFavorites(): Promise<SavedRecipe[]> {

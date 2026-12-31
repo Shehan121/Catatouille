@@ -14,6 +14,7 @@ import type {
 import { ReminderSettingsForm } from '../reminders/ReminderSettingsForm'
 import { PantrySelectionBar } from '../pantry/PantrySelectionBar'
 import { RecipeActions } from '../recipes/RecipeActions'
+import { recipeLink } from '../recipes/recipeLink'
 import { RecipeIngredients } from '../recipes/RecipeIngredients'
 import { ShoppingListPanel } from '../shopping/ShoppingListPanel'
 import './dashboard.css'
@@ -495,7 +496,7 @@ export function DashboardPage({
         ) : (
           <div className="recipe-list">
             {recipes.map((recipe, index) => (
-              <article className="recipe-row" id={`recipe-${recipe.id}`} key={recipe.id}>
+              <article className="recipe-row" key={recipe.id}>
                 <span className="recipe-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                 <div className="recipe-copy">
                   <h3>{recipe.name}</h3>
@@ -507,6 +508,13 @@ export function DashboardPage({
                     </span>
                   )}
                   <div className="recipe-actions">
+                    <a
+                      className="secondary-button"
+                      href={recipeLink(recipe.id)}
+                      aria-label={`View recipe for ${recipe.name}`}
+                    >
+                      View recipe
+                    </a>
                     {recipe.missingIngredients.length > 0 && (
                       <button
                         className="secondary-button"
@@ -572,7 +580,7 @@ export function DashboardPage({
               return (
                 <li key={favorite.recipeId}>
                   {favorite.available && favorite.name ? (
-                    <a href={isSuggested ? `#recipe-${favorite.recipeId}` : '#recipes'}>
+                    <a href={recipeLink(favorite.recipeId)}>
                       <strong>{favorite.name}</strong>
                       <small>
                         {isSuggested

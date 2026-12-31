@@ -5,6 +5,7 @@ import {
   getCalendarToday,
   getExpiryNotifications,
   getMissingIngredients,
+  getRecipeDetail,
   getRecipeSuggestions,
   getSavedRecipes,
 } from './services.js'
@@ -247,6 +248,18 @@ async function handleRequest(
     return
   }
 
+  const recipeMatch = url.pathname.match(/^\/api\/recipes\/([^/]+)$/)
+  if (recipeMatch && request.method === 'GET') {
+    const recipe = findRecipeTemplate(decodeItemId(recipeMatch[1], 'Recipe'))
+    if (!recipe) {
+      sendJson(response, 404, { error: 'Recipe not found' })
+      return
+    }
+
+    sendJson(response, 200, { recipe: getRecipeDetail(recipe, store.list()) })
+    return
+  }
+
   if (url.pathname === '/api/favorites' && request.method === 'GET') {
     sendJson(response, 200, { favorites: getSavedRecipes(store.listFavorites()) })
     return
@@ -310,7 +323,8 @@ async function handleRequest(
       return
     }
     // Compared with the pantry now, not with what the page showed when it loaded.
-    const summary = store.shoppingList.addRecipe(recipe, getMissingIngredients(recipe, store.list()))
+    const needs = getMissingIngredients(recipe, store.list(), result.data.servings)
+    const summary = store.shoppingList.addRecipe(recipe, needs)
     sendJson(response, 200, { items: store.shoppingList.list(), summary })
     return
   }

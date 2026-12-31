@@ -6,6 +6,8 @@ import { HistoryPanel } from './features/history/HistoryPanel'
 import { BulkRemoveDialog, BulkUpdateDialog, type BulkReport } from './features/pantry/BulkDialogs'
 import { PantryItemForm } from './features/pantry/PantryItemForm'
 import { RemoveItemDialog, type RemovalChoice } from './features/pantry/RemoveItemDialog'
+import { RecipeDetailDialog } from './features/recipes/RecipeDetailDialog'
+import { useOpenRecipe } from './features/recipes/recipeLink'
 import { SetupPanel } from './features/setup/SetupPanel'
 import { readSetupRecord, saveSetupRecord, type SetupRecord } from './features/setup/setupRecord'
 import { ApiError, pantryApi } from './lib/api'
@@ -91,7 +93,7 @@ function describeAddedRecipe({ added, combined, alreadyListed }: AddRecipeSummar
     return `${total} ${total === 1 ? 'ingredient' : 'ingredients'} added to your shopping list${combinedNote}`
   }
   return alreadyListed > 0
-    ? 'This recipe is already on your shopping list'
+    ? 'This recipe is already on your shopping list. Its amounts were not changed'
     : 'Your pantry already has everything for this recipe'
 }
 
@@ -137,6 +139,7 @@ function App() {
   const [isSetupOpen, setIsSetupOpen] = useState(false)
   const [isSavingSetup, setIsSavingSetup] = useState(false)
   const [setupError, setSetupError] = useState('')
+  const [openRecipeId, closeRecipe] = useOpenRecipe()
   const latestRefresh = useRef(0)
   // State updates arrive too late to stop a fast second click, so track this in a ref.
   const inFlight = useRef(new Set<string>())
@@ -456,9 +459,9 @@ function App() {
     })
   }
 
-  function addRecipeToShoppingList(recipeId: string) {
+  function addRecipeToShoppingList(recipeId: string, servings?: number) {
     return changeShoppingList('Your shopping list was not updated.', async () => {
-      const { items, summary } = await pantryApi.addRecipeToShoppingList(recipeId)
+      const { items, summary } = await pantryApi.addRecipeToShoppingList(recipeId, servings)
       applyChange(describeAddedRecipe(summary), () => setShoppingItems(items))
     })
   }
@@ -618,6 +621,18 @@ function App() {
             error={formError}
             onClose={() => setEditingItem(undefined)}
             onSubmit={(input) => void saveItem(input)}
+          />
+        )}
+        {openRecipeId !== null && (
+          <RecipeDetailDialog
+            key={openRecipeId}
+            recipeId={openRecipeId}
+            equipment={equipment}
+            notice={notice}
+            error={pageError?.message ?? ''}
+            isSavingShopping={isSavingShopping}
+            onAddToList={(recipeId, servings) => void addRecipeToShoppingList(recipeId, servings)}
+            onClose={closeRecipe}
           />
         )}
         {removingItem && (

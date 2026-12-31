@@ -23,6 +23,8 @@ local API and database file.
 
 ### In review
 
+- Recipe details with ingredients, equipment, timing and steps, for ideas and saved
+  recipes, adjustable servings, and a cooking mode with steps to check off (#29).
 - Guided setup for a new kitchen: choose equipment and starter items in two steps
   that never block the page, plus next steps in the empty pantry and recipe
   sections (#30).

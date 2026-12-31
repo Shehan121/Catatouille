@@ -3,9 +3,11 @@ import {
   recipeCatalog,
   type EquipmentName,
   type RecipeIngredient,
+  type RecipeStep,
   type RecipeTemplate,
 } from './catalog.js'
-import { estimateCaloriesPerServing, formatQuantity } from './nutrition.js'
+import { estimateCaloriesPerServing, formatQuantity, scaleIngredients } from './nutrition.js'
+import type { IngredientUnit } from './ingredients.js'
 import type { PantryItem } from './store.js'
 
 export const defaultReminderLeadDays = 3
@@ -40,6 +42,21 @@ export type RecipeSuggestion = {
   servings: number
   requiredEquipment: EquipmentName[]
   minutes: number
+  estimatedCaloriesPerServing: number
+}
+
+/** Everything needed to cook a recipe, whether or not the pantry suggests it. */
+export type RecipeDetail = {
+  id: string
+  name: string
+  description: string
+  servings: number
+  minutes: number
+  requiredEquipment: EquipmentName[]
+  /** Quantities are for `servings`, unformatted so they can be scaled. */
+  ingredients: Array<{ label: string; quantity: number; unit: IngredientUnit; pantryItem: string | null }>
+  optionalIngredients: string[]
+  steps: RecipeStep[]
   estimatedCaloriesPerServing: number
 }
 
@@ -232,10 +249,39 @@ function matchRecipeIngredients(
 }
 
 /** Shopping list needs for the recipe ingredients that no pantry item covers. */
-export function getMissingIngredients(recipe: RecipeTemplate, items: PantryItem[]): RecipeIngredient[] {
+export function getMissingIngredients(
+  recipe: RecipeTemplate,
+  items: PantryItem[],
+  servings = recipe.servings,
+): RecipeIngredient[] {
   const today = getCalendarToday()
   const matches = matchRecipeIngredients(recipe.ingredients, sortItemsByUrgency(items, today))
-  return recipe.ingredients.filter((_, index) => matches[index] === undefined)
+  return scaleIngredients(recipe, servings).filter((_, index) => matches[index] === undefined)
+}
+
+export function getRecipeDetail(
+  recipe: RecipeTemplate,
+  items: PantryItem[],
+  today = getCalendarToday(),
+): RecipeDetail {
+  const matches = matchRecipeIngredients(recipe.ingredients, sortItemsByUrgency(items, today))
+  return {
+    id: recipe.id,
+    name: recipe.name,
+    description: recipe.description,
+    servings: recipe.servings,
+    minutes: recipe.minutes,
+    requiredEquipment: recipe.requiredEquipment,
+    ingredients: recipe.ingredients.map(({ label, quantity, unit }, index) => ({
+      label,
+      quantity,
+      unit,
+      pantryItem: matches[index]?.name ?? null,
+    })),
+    optionalIngredients: recipe.optionalIngredients ?? [],
+    steps: recipe.steps,
+    estimatedCaloriesPerServing: estimateCaloriesPerServing(recipe),
+  }
 }
 
 function daysBetween(date: string, today: string): number {

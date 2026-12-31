@@ -90,8 +90,13 @@ export const updateReminderSettingsSchema = z.object({
   leadDays: z.number().int().min(0).max(maxReminderLeadDays),
 }).strict()
 
+/** Keep in step with maxServings in src/features/recipes/quantities.ts. */
+export const maxServings = 24
+
 export const addRecipeToShoppingListSchema = z.object({
   recipeId: z.string().min(1).max(120),
+  /** Left out for the number of servings the recipe is written for. */
+  servings: z.number().int().min(1).max(maxServings).optional(),
 }).strict()
 
 export const updateShoppingItemSchema = z.object({ purchased: z.boolean() }).strict()

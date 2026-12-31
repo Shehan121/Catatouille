@@ -60,11 +60,15 @@ The browser tests start their own frontend and API and use an in-memory SQLite d
 
 Browser notifications are switched on per device in the "Use soon" panel. They need a secure context (`https` or `localhost`) and only arrive while Catatouille is open in a tab, including a background tab. The app checks every 15 minutes, and each item and date is announced once per device. There is no push server, so nothing arrives when the app is closed; the in-app list always shows the same reminders.
 
-The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, `GET` and `PUT /api/reminder-settings`, `GET /api/shopping-list`, `POST /api/shopping-list/recipes`, and `PATCH` and `DELETE` under `/api/shopping-list`, plus `GET /api/notifications` and `GET /api/recipes`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `POST /api/pantry/bulk` removes or updates several items at once and lists the ones it could not change. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
+The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, `GET` and `PUT /api/reminder-settings`, `GET /api/shopping-list`, `POST /api/shopping-list/recipes`, and `PATCH` and `DELETE` under `/api/shopping-list`, plus `GET /api/notifications`, `GET /api/recipes` and `GET /api/recipes/{id}`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `POST /api/pantry/bulk` removes or updates several items at once and lists the ones it could not change. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
 
 ## Guided setup
 
 A new kitchen, with no pantry items and no food history, offers a two-step setup above the dashboard. Nothing is saved until the last step, and then equipment and starter items are saved together. Whether it was finished or dismissed is remembered per browser under the `catatouille.setup` key in local storage. An empty pantry can start it again. The starter items are in `src/features/setup/starterItems.ts`.
+
+## Recipe details and cooking mode
+
+"View recipe" on an idea, or the name of a saved recipe, opens its ingredients, equipment, timing and steps. The number of servings, from 1 to 24, changes every amount, including what "Add missing to shopping list" adds. "Start cooking" shows the steps one below the other to check off. Servings and checkmarks are kept in the browser session, so a reload does not lose them. An open recipe has its own address, so the back button closes it.
 
 ## Printing and sharing recipes
 
@@ -72,7 +76,7 @@ Each recipe idea has Print and Share buttons. Share opens the device's share she
 
 ## Adding a recipe
 
-Recipes live in `server/src/catalog.ts` and use foods from `server/src/ingredients.ts`, which holds the names that match pantry items, typical calories per 100 g, and the weight of units such as a slice. Calories per serving are calculated from the quantities, so they are never typed in by hand. `optionalIngredients` lists extras that are shown but not matched, counted or added to shopping lists. They are approximate: food values are typical figures, and brands and varieties differ.
+Recipes live in `server/src/catalog.ts` and use foods from `server/src/ingredients.ts`, which holds the names that match pantry items, typical calories per 100 g, and the weight of units such as a slice. Calories per serving are calculated from the quantities, so they are never typed in by hand. The minutes of the `steps` must add up to `minutes`, and a step should not name an amount, because amounts change with the servings. `optionalIngredients` lists extras that are shown but not matched, counted or added to shopping lists. They are approximate: food values are typical figures, and brands and varieties differ.
 
 ## Project structure
 
@@ -86,7 +90,7 @@ src/
     data/         Pantry export and import
     history/      Food history list
     pantry/       Pantry item form, removal and bulk changes
-    recipes/      Recipe ingredient list, print sheet and sharing
+    recipes/      Recipe details, cooking mode, print sheet and sharing
     setup/        Guided setup for a new kitchen
     shopping/     Shopping list
     reminders/    Reminder lead time and notification settings

@@ -16,8 +16,26 @@ export function estimateCaloriesPerServing(recipe: Pick<RecipeTemplate, 'ingredi
   return Math.round(total / recipe.servings / 10) * 10
 }
 
+/** Scales amounts linearly. Calories per serving stay the same. */
+export function scaleIngredients(
+  recipe: Pick<RecipeTemplate, 'ingredients' | 'servings'>,
+  servings: number,
+): RecipeIngredient[] {
+  return recipe.ingredients.map((ingredient) => ({
+    ...ingredient,
+    quantity: (ingredient.quantity * servings) / recipe.servings,
+  }))
+}
+
+const quarterSigns = ['', '¼', '½', '¾']
+
+/** Keep in step with formatQuantity in src/features/recipes/quantities.ts. */
 export function formatQuantity({ quantity, unit }: Pick<RecipeIngredient, 'quantity' | 'unit'>): string {
-  if (unit === 'piece') return String(quantity)
-  if (unit === 'slice' || unit === 'clove') return `${quantity} ${unit}${quantity === 1 ? '' : 's'}`
-  return `${quantity} ${unit}`
+  if (unit === 'g' || unit === 'ml') return `${Math.max(1, Math.round(quantity))} ${unit}`
+
+  const quarters = Math.max(1, Math.round(quantity * 4))
+  const amount = `${Math.floor(quarters / 4) || ''}${quarterSigns[quarters % 4]}`
+  if (unit === 'piece') return amount
+  if (unit === 'slice' || unit === 'clove') return `${amount} ${unit}${quarters <= 4 ? '' : 's'}`
+  return `${amount} ${unit}`
 }
