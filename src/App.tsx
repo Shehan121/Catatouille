@@ -105,7 +105,12 @@ function describeBulkChange(change: BulkRequest, count: number): string {
   return `${items} recorded as ${change.outcome === 'consumed' ? 'used' : 'thrown away'}`
 }
 
-function App() {
+type AppProps = {
+  email: string
+  onSignOut: () => Promise<void>
+}
+
+function App({ email, onSignOut }: AppProps) {
   const [pantryItems, setPantryItems] = useState<PantryItem[]>([])
   const [equipment, setEquipment] = useState<EquipmentOption[]>([])
   const [notifications, setNotifications] = useState<ExpiryNotification[]>([])
@@ -491,6 +496,19 @@ function App() {
     })
   }
 
+  function signOut() {
+    return runOnce('sign-out', async () => {
+      try {
+        await onSignOut()
+      } catch (error: unknown) {
+        setPageError({
+          message: `You are still signed in. ${getErrorMessage(error)}`,
+          retry: () => void signOut(),
+        })
+      }
+    })
+  }
+
   function saveEquipment(names: string[]) {
     return runOnce('equipment', async () => {
       setIsSavingEquipment(true)
@@ -538,13 +556,16 @@ function App() {
           ))}
         </nav>
 
-        <p className="sidebar-note">Your local pantry</p>
+        <p className="sidebar-note">Your household’s pantry</p>
       </aside>
 
       <div className="workspace">
         <header className="topbar">
           <span className="breadcrumb">Overview</span>
-          <span className="demo-label">Saved on this server</span>
+          <span className="account-status">
+            <span className="demo-label" title={email}>{email}</span>
+            <button className="sign-out" type="button" onClick={() => void signOut()}>Sign out</button>
+          </span>
         </header>
 
         <DashboardPage

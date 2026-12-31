@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
 export type Migration = {
@@ -104,6 +105,72 @@ export const defaultMigrations: readonly Migration[] = [
           saved_at TEXT NOT NULL
         )
       `)
+    },
+  },
+  {
+    version: 7,
+    name: 'add-accounts-and-households',
+    up: (database) => {
+      // Everything saved so far goes to one household, which the first account takes over.
+      const householdId = randomUUID()
+      database.exec(`
+        CREATE TABLE households (
+          id TEXT PRIMARY KEY NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE accounts (
+          id TEXT PRIMARY KEY NOT NULL,
+          household_id TEXT NOT NULL REFERENCES households (id),
+          email TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE sessions (
+          token_hash TEXT PRIMARY KEY NOT NULL,
+          account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+          expires_at TEXT NOT NULL
+        );
+      `)
+      database
+        .prepare('INSERT INTO households (id, created_at) VALUES (?, ?)')
+        .run(householdId, new Date().toISOString())
+
+      // SQLite cannot add a required reference to an existing table. A row without a
+      // household would match no query, so it would be hidden rather than shared.
+      for (const table of ['pantry_items', 'pantry_history', 'shopping_items']) {
+        database.exec(`ALTER TABLE ${table} ADD COLUMN household_id TEXT REFERENCES households (id)`)
+        database.prepare(`UPDATE ${table} SET household_id = ?`).run(householdId)
+        database.exec(`CREATE INDEX idx_${table}_household ON ${table} (household_id)`)
+      }
+
+      // The key of these tables changes, so they are rebuilt. No other table refers to them.
+      database.exec(`
+        CREATE TABLE household_equipment (
+          household_id TEXT NOT NULL REFERENCES households (id),
+          name TEXT NOT NULL,
+          PRIMARY KEY (household_id, name)
+        );
+        CREATE TABLE household_reminders (
+          household_id TEXT PRIMARY KEY NOT NULL REFERENCES households (id),
+          lead_days INTEGER NOT NULL CHECK (lead_days >= 0)
+        );
+        CREATE TABLE household_favorites (
+          household_id TEXT NOT NULL REFERENCES households (id),
+          recipe_id TEXT NOT NULL,
+          saved_at TEXT NOT NULL,
+          PRIMARY KEY (household_id, recipe_id)
+        );
+      `)
+      database
+        .prepare('INSERT INTO household_equipment SELECT ?, name FROM kitchen_equipment WHERE enabled = 1')
+        .run(householdId)
+      database
+        .prepare('INSERT INTO household_reminders SELECT ?, lead_days FROM reminder_settings')
+        .run(householdId)
+      database
+        .prepare('INSERT INTO household_favorites SELECT ?, recipe_id, saved_at FROM favorite_recipes')
+        .run(householdId)
+      database.exec('DROP TABLE kitchen_equipment; DROP TABLE reminder_settings; DROP TABLE favorite_recipes')
     },
   },
 ]

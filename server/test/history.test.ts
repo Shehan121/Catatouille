@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
-import { PantryStore } from '../src/store.js'
-import { withApi } from './helpers.js'
+import { openFirstHousehold, withApi } from './helpers.js'
 
 const milk = { name: 'Milk', amount: '1 l', category: 'Dairy', useBy: '2030-03-01' }
 const bread = { name: 'Bread', amount: '1 loaf', category: 'Bakery', useBy: null }
@@ -63,14 +62,14 @@ test('history survives closing and reopening the database', () => {
   const path = join(directory, 'pantry.sqlite')
   try {
     let database = new DatabaseSync(path)
-    const store = new PantryStore(database)
+    const store = openFirstHousehold(database)
     store.recordOutcome(store.create({ ...milk, category: 'Dairy' }).id, 'discarded')
     const before = store.listHistory()
     database.close()
 
     database = new DatabaseSync(path)
     assert.equal(before.length, 1)
-    assert.deepEqual(new PantryStore(database).listHistory(), before)
+    assert.deepEqual(openFirstHousehold(database).listHistory(), before)
     database.close()
   } finally {
     rmSync(directory, { recursive: true, force: true })

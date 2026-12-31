@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test('pantry dialog keeps focus inside and closes with Escape', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Use what expires first' })).toBeVisible()
 
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused()

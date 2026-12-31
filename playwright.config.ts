@@ -10,6 +10,15 @@ export default defineConfig({
     baseURL,
     trace: 'retain-on-failure',
   },
+  projects: [
+    { name: 'setup', testMatch: /.*\.setup\.ts/ },
+    {
+      name: 'chromium',
+      dependencies: ['setup'],
+      // Written by e2e/account.setup.ts, so every spec starts signed in.
+      use: { storageState: 'test-results/.auth/cook.json' },
+    },
+  ],
   webServer: [
     {
       command: 'npm run test:e2e:api',

@@ -37,14 +37,23 @@ function mapShoppingRow(row: Record<string, unknown>, recipes: string[]): Shoppi
 }
 
 export class ShoppingListStore {
-  /** The tables come from migrations.ts, which PantryStore runs first. */
-  constructor(private readonly database: DatabaseSync) {}
+  /** The tables come from migrations.ts, which KitchenDatabase runs first. */
+  constructor(
+    private readonly database: DatabaseSync,
+    private readonly householdId: string,
+  ) {}
 
   list(): ShoppingItem[] {
     const recipesByItem = new Map<string, string[]>()
     const links = this.database
-      .prepare('SELECT item_id AS itemId, recipe_name AS recipeName FROM shopping_item_recipes ORDER BY rowid')
-      .all()
+      .prepare(`
+        SELECT item_id AS itemId, recipe_name AS recipeName
+        FROM shopping_item_recipes
+        JOIN shopping_items ON shopping_items.id = item_id
+        WHERE household_id = ?
+        ORDER BY shopping_item_recipes.rowid
+      `)
+      .all(this.householdId)
     for (const { itemId, recipeName } of links) {
       const names = recipesByItem.get(String(itemId)) ?? []
       names.push(String(recipeName))
@@ -55,9 +64,10 @@ export class ShoppingListStore {
       .prepare(`
         SELECT id, name, unit, quantity, purchased
         FROM shopping_items
+        WHERE household_id = ?
         ORDER BY purchased, name COLLATE NOCASE, created_at
       `)
-      .all()
+      .all(this.householdId)
       .map((row) => mapShoppingRow(row, recipesByItem.get(String(row.id)) ?? []))
   }
 
@@ -71,14 +81,16 @@ export class ShoppingListStore {
       SELECT shopping_items.id
       FROM shopping_items
       JOIN shopping_item_recipes ON item_id = shopping_items.id
-      WHERE name = ? AND unit = ? AND recipe_id = ?
+      WHERE household_id = ? AND name = ? AND unit = ? AND recipe_id = ?
     `)
     // A purchased line was bought for another recipe, so new needs start a new line.
-    const findOpen = this.database.prepare(
-      'SELECT id FROM shopping_items WHERE name = ? AND unit = ? AND purchased = 0 ORDER BY created_at',
-    )
+    const findOpen = this.database.prepare(`
+      SELECT id FROM shopping_items
+      WHERE household_id = ? AND name = ? AND unit = ? AND purchased = 0
+      ORDER BY created_at
+    `)
     const insert = this.database.prepare(
-      'INSERT INTO shopping_items (id, name, unit, quantity, created_at) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO shopping_items (id, household_id, name, unit, quantity, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     )
     const increase = this.database.prepare('UPDATE shopping_items SET quantity = quantity + ? WHERE id = ?')
     const link = this.database.prepare(
@@ -88,18 +100,18 @@ export class ShoppingListStore {
     this.database.exec('BEGIN IMMEDIATE')
     try {
       for (const { label, quantity, unit } of needs) {
-        if (findFromRecipe.get(label, unit, recipe.id)) {
+        if (findFromRecipe.get(this.householdId, label, unit, recipe.id)) {
           result.alreadyListed += 1
           continue
         }
 
-        const open = findOpen.get(label, unit)
+        const open = findOpen.get(this.householdId, label, unit)
         const id = open ? String(open.id) : randomUUID()
         if (open) {
           increase.run(quantity, id)
           result.combined += 1
         } else {
-          insert.run(id, label, unit, quantity, new Date().toISOString())
+          insert.run(id, this.householdId, label, unit, quantity, new Date().toISOString())
           result.added += 1
         }
         link.run(id, recipe.id, recipe.name)
@@ -114,11 +126,13 @@ export class ShoppingListStore {
 
   setPurchased(id: string, purchased: boolean): boolean {
     return this.database
-      .prepare('UPDATE shopping_items SET purchased = ? WHERE id = ?')
-      .run(purchased ? 1 : 0, id).changes === 1
+      .prepare('UPDATE shopping_items SET purchased = ? WHERE id = ? AND household_id = ?')
+      .run(purchased ? 1 : 0, id, this.householdId).changes === 1
   }
 
   delete(id: string): boolean {
-    return this.database.prepare('DELETE FROM shopping_items WHERE id = ?').run(id).changes === 1
+    return this.database
+      .prepare('DELETE FROM shopping_items WHERE id = ? AND household_id = ?')
+      .run(id, this.householdId).changes === 1
   }
 }

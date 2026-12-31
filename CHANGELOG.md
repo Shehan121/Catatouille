@@ -23,6 +23,9 @@ local API and database file.
 
 ### In review
 
+- Accounts with email and password, and a separate pantry for every household. All
+  data needs a signed-in session. The first account takes over existing data, and the
+  database can no longer be opened by older versions (#13).
 - Label scanning: a photo or picture of a label fills in the item name and use-by
   date for review. The text is read on the device, not by a service (#7).
 - Pantry layout for phones and tablets: stacked rows, larger touch targets, clearer

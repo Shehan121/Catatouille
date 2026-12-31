@@ -1,0 +1,97 @@
+.account-page {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  padding: 24px 16px;
+}
+
+.account-page .account-brand {
+  display: inline-flex;
+  align-self: auto;
+  margin: 0;
+}
+
+.account-card {
+  width: min(400px, 100%);
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.account-card h1 {
+  margin: 0 0 16px;
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 400;
+}
+
+.account-copy {
+  margin: 0 0 16px;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.account-copy:empty,
+.item-form .account-copy {
+  margin: 0;
+}
+
+.item-form .account-toggle {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item-form .account-toggle input {
+  width: 18px;
+  min-height: 0;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.account-switch,
+.sign-out {
+  min-height: 36px;
+  padding: 0;
+  color: var(--accent-dark);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.account-switch {
+  margin-top: 12px;
+}
+
+.account-status {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.account-status .demo-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sign-out {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .account-switch,
+  .sign-out,
+  .item-form .account-toggle {
+    min-height: 44px;
+  }
+}

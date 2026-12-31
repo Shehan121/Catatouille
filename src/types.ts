@@ -1,5 +1,11 @@
 import type { PantryCategory } from './lib/categories'
 
+export type Session = {
+  account: { email: string } | null
+  isSignUpOpen: boolean
+  isFirstAccount: boolean
+}
+
 export type PantryItem = {
   id: string
   name: string

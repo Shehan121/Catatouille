@@ -15,6 +15,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "start:api": "node server/dist/index.js",
+    "account:set-password": "node server/dist/setPassword.js",
     "test:api": "tsx --test server/test/*.test.ts",
     "test:web": "vitest run",
     "test:e2e": "playwright test",

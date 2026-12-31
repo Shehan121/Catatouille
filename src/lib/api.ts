@@ -16,6 +16,7 @@ import type {
   RecipeSuggestion,
   ReminderSettings,
   SavedRecipe,
+  Session,
   ShoppingItem,
 } from '../types'
 
@@ -52,6 +53,14 @@ export class ApiError extends Error {
     this.issues = body.issues ?? []
     this.duplicates = body.duplicates ?? []
   }
+}
+
+const sessionEndedListeners = new Set<() => void>()
+
+/** Calls back when the server no longer accepts this browser's session. */
+export function onSessionEnded(listener: () => void): () => void {
+  sessionEndedListeners.add(listener)
+  return () => sessionEndedListeners.delete(listener)
 }
 
 function parseJson(text: string): unknown {
@@ -93,6 +102,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError('connection', connectionMessage)
   }
 
+  if (response.status === 401) sessionEndedListeners.forEach((listener) => listener())
   if (!response.ok) throw toResponseError(response.status, text)
   if (response.status === 204) return undefined as T
 
@@ -104,6 +114,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const pantryApi = {
+  async getSession(): Promise<Session> {
+    return await request<Session>('/api/session')
+  },
+
+  async signIn(email: string, password: string): Promise<{ email: string }> {
+    const result = await request<{ account: { email: string } }>('/api/session', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    return result.account
+  },
+
+  async signUp(email: string, password: string): Promise<{ email: string }> {
+    const result = await request<{ account: { email: string } }>('/api/accounts', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    return result.account
+  },
+
+  async signOut(): Promise<void> {
+    await request<void>('/api/session', { method: 'DELETE' })
+  },
+
   async listPantry(): Promise<PantryItem[]> {
     const result = await request<{ items: PantryItem[] }>('/api/pantry')
     return result.items

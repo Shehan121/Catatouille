@@ -8,7 +8,7 @@ Catatouille is a kitchen assistant designed to help people waste less food. It t
 
 ## Project status
 
-The local MVP has a persistent pantry, kitchen-equipment preferences, expiry reminders with a configurable lead time and optional browser notifications, rule-based recipe suggestions, and a shopping list built from them. Names and use-by dates can be read from a photo of a label. AI-generated recipes, user accounts, and push notifications are not connected.
+The local MVP has a persistent pantry, kitchen-equipment preferences, expiry reminders with a configurable lead time and optional browser notifications, rule-based recipe suggestions, and a shopping list built from them. Names and use-by dates can be read from a photo of a label. People sign in with an email address and password, and every household has its own data. AI-generated recipes and push notifications are not connected.
 
 ## Tech stack
 
@@ -37,7 +37,7 @@ In a second terminal, start the pantry API:
 npm run dev:api
 ```
 
-The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatouille.sqlite` by default; set `DATABASE_PATH` to use another location. Schema changes are managed via versioned SQLite migrations (`PRAGMA user_version`); see [docs/migrations.md](docs/migrations.md) for how to add a migration. Expiry and use-by comparisons use the server's local calendar date by default; set `CATATOUILLE_TIMEZONE` to an IANA timezone name (such as `America/New_York` or `UTC`) to override it. The API binds to `127.0.0.1` by default and has no authentication, so keep it private.
+The Vite server proxies `/api` requests to `http://127.0.0.1:3001`. SQLite data is stored in `data/catatouille.sqlite` by default; set `DATABASE_PATH` to use another location. Schema changes are managed via versioned SQLite migrations (`PRAGMA user_version`); see [docs/migrations.md](docs/migrations.md) for how to add a migration. Expiry and use-by comparisons use the server's local calendar date by default; set `CATATOUILLE_TIMEZONE` to an IANA timezone name (such as `America/New_York` or `UTC`) to override it. The API binds to `127.0.0.1` by default. Open the app and create the first account, which takes over anything already in the database. See [docs/accounts.md](docs/accounts.md) for sign-in, settings and forgotten passwords.
 
 Run the production builds, API tests, and lint with:
 
@@ -60,7 +60,7 @@ The browser tests start their own frontend and API and use an in-memory SQLite d
 
 Browser notifications are switched on per device in the "Use soon" panel. They need a secure context (`https` or `localhost`) and only arrive while Catatouille is open in a tab, including a background tab. The app checks every 15 minutes, and each item and date is announced once per device. There is no push server, so nothing arrives when the app is closed; the in-app list always shows the same reminders.
 
-The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, `GET` and `PUT /api/reminder-settings`, `GET /api/shopping-list`, `POST /api/shopping-list/recipes`, and `PATCH` and `DELETE` under `/api/shopping-list`, plus `GET /api/notifications`, `GET /api/recipes` and `GET /api/recipes/{id}`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `POST /api/pantry/bulk` removes or updates several items at once and lists the ones it could not change. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
+Everything except `GET /api/health` and signing in needs a session, see [docs/accounts.md](docs/accounts.md). The API supports pantry item `GET`, `POST`, `PATCH`, and `DELETE` under `/api/pantry`, `GET` and `PUT /api/equipment`, `GET` and `PUT /api/reminder-settings`, `GET /api/shopping-list`, `POST /api/shopping-list/recipes`, and `PATCH` and `DELETE` under `/api/shopping-list`, plus `GET /api/notifications`, `GET /api/recipes` and `GET /api/recipes/{id}`. `POST /api/pantry/{id}/outcome` records an item as `consumed` or `discarded` and takes it out of the pantry, and `GET /api/history` lists those records. `POST /api/pantry/bulk` removes or updates several items at once and lists the ones it could not change. `GET /api/export` and `POST /api/import` move pantry items and equipment settings between servers; see [docs/pantry-export.md](docs/pantry-export.md).
 
 ## Guided setup
 
@@ -96,6 +96,7 @@ Recipes live in `server/src/catalog.ts` and use foods from `server/src/ingredien
 e2e/                Browser end-to-end tests
 src/
   features/
+    account/      Sign-in page
     dashboard/    Dashboard screen and styles
     data/         Pantry export and import
     history/      Food history list
@@ -107,6 +108,7 @@ src/
     reminders/    Reminder lead time and notification settings
   lib/api.ts      Frontend API client
   lib/reminderNotifications.ts  Browser notification delivery
+  AccountGate.tsx Decides between the sign-in page and the app
   App.tsx         App shell and navigation
   types.ts        Shared domain types
 server/

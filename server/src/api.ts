@@ -1,6 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { ZodError } from 'zod'
+import { sessionDays, type Account, type SignInResult } from './accounts.js'
+import { AttemptLimiter } from './attempts.js'
 import { findRecipeTemplate } from './catalog.js'
+import type { KitchenDatabase } from './kitchenDatabase.js'
 import {
   getCalendarToday,
   getExpiryNotifications,
@@ -13,6 +16,8 @@ import {
   addRecipeToShoppingListSchema,
   bulkPantrySchema,
   createPantryItemSchema,
+  credentialsSchema,
+  newCredentialsSchema,
   pantryExportFormat,
   pantryExportVersion,
   pantryImportSchema,
@@ -22,11 +27,26 @@ import {
   updateReminderSettingsSchema,
   updateShoppingItemSchema,
 } from './schemas.js'
-import { duplicateModes, PantryStore } from './store.js'
+import { duplicateModes } from './store.js'
 
 const maxBodyBytes = 16_384
 const maxBulkBytes = 1024 * 1024
 const maxImportBytes = 2 * 1024 * 1024
+
+const sessionCookie = 'catatouille_session'
+
+export type ApiOptions = {
+  /** The first account can always be created, or nobody could sign in. */
+  isSignUpOpen?: boolean
+  /** Set this when browsers use https but the API cannot tell, see docs/accounts.md. */
+  hasSecureCookies?: boolean
+}
+
+type ApiContext = Required<ApiOptions> & {
+  kitchen: KitchenDatabase
+  signInAttempts: AttemptLimiter
+  signUpAttempts: AttemptLimiter
+}
 
 class RequestError extends Error {
   constructor(
@@ -102,10 +122,111 @@ function decodeItemId(encodedId: string, label = 'Pantry item'): string {
   }
 }
 
+function readSessionToken(request: IncomingMessage): string | null {
+  for (const cookie of (request.headers.cookie ?? '').split(';')) {
+    const [name, value] = cookie.trim().split('=', 2)
+    if (name === sessionCookie && value) return value
+  }
+  return null
+}
+
+/**
+ * SameSite=Strict keeps the cookie off requests started by other sites, and HttpOnly
+ * keeps it away from scripts.
+ */
+function createSessionCookie(request: IncomingMessage, context: ApiContext, token: string | null): string {
+  const isSecure = context.hasSecureCookies || request.headers['x-forwarded-proto'] === 'https'
+  const lifetime = token === null ? 0 : sessionDays * 86_400
+  return `${sessionCookie}=${token ?? ''}; Path=/; Max-Age=${lifetime}; HttpOnly; SameSite=Strict${isSecure ? '; Secure' : ''}`
+}
+
+/** Returns true when the request was about signing in, up or out, and has been answered. */
+async function handleAccountRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  pathname: string,
+  context: ApiContext,
+): Promise<boolean> {
+  const { accounts } = context.kitchen
+  const token = readSessionToken(request)
+
+  function sendSignedIn(statusCode: number, result: SignInResult) {
+    // The previous session of this browser is replaced, not left behind.
+    if (token) accounts.signOut(token)
+    sendJson(response, statusCode, { account: { email: result.account.email } }, {
+      'set-cookie': createSessionCookie(request, context, result.token),
+    })
+  }
+
+  if (pathname === '/api/session' && request.method === 'GET') {
+    const account = token ? accounts.findBySession(token) : null
+    const hasAccounts = accounts.hasAccounts()
+    sendJson(response, 200, {
+      account: account && { email: account.email },
+      isSignUpOpen: context.isSignUpOpen || !hasAccounts,
+      isFirstAccount: !hasAccounts,
+    })
+    return true
+  }
+
+  if (pathname === '/api/session' && request.method === 'POST') {
+    const result = credentialsSchema.safeParse(await readJsonBody(request))
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Enter your email address and password')
+      return true
+    }
+    if (!context.signInAttempts.tryAttempt(result.data.email)) {
+      throw new RequestError('Too many attempts for this email address. Try again in 15 minutes', 429)
+    }
+
+    const signedIn = await accounts.signIn(result.data)
+    // Not 401, which tells the app that its session has ended.
+    if (!signedIn) throw new RequestError('The email address or password is not right', 403)
+    context.signInAttempts.clear(result.data.email)
+    sendSignedIn(200, signedIn)
+    return true
+  }
+
+  if (pathname === '/api/session' && request.method === 'DELETE') {
+    if (token) accounts.signOut(token)
+    response.writeHead(204, { 'set-cookie': createSessionCookie(request, context, null) })
+    response.end()
+    return true
+  }
+
+  if (pathname === '/api/accounts' && request.method === 'POST') {
+    const result = newCredentialsSchema.safeParse(await readJsonBody(request))
+    if (!context.isSignUpOpen && accounts.hasAccounts()) {
+      throw new RequestError('New accounts are switched off on this server', 403)
+    }
+    if (!result.success) {
+      sendValidationError(response, result.error, 'Your account was not created')
+      return true
+    }
+    if (!context.signUpAttempts.tryAttempt('all')) {
+      throw new RequestError('Too many new accounts. Try again in 15 minutes', 429)
+    }
+
+    const signedUp = await accounts.signUp(result.data)
+    if (!signedUp) throw new RequestError('This email address already has an account', 409)
+    sendSignedIn(201, signedUp)
+    return true
+  }
+
+  return false
+}
+
+function authenticate(request: IncomingMessage, kitchen: KitchenDatabase): Account {
+  const token = readSessionToken(request)
+  const account = token ? kitchen.accounts.findBySession(token) : null
+  if (!account) throw new RequestError('Sign in to continue', 401)
+  return account
+}
+
 async function handleRequest(
   request: IncomingMessage,
   response: ServerResponse,
-  store: PantryStore,
+  context: ApiContext,
 ): Promise<void> {
   const url = new URL(request.url ?? '/', 'http://localhost')
 
@@ -113,6 +234,11 @@ async function handleRequest(
     sendJson(response, 200, { status: 'ok' })
     return
   }
+
+  if (await handleAccountRequest(request, response, url.pathname, context)) return
+
+  // Every route below needs an account and only sees that account's household.
+  const store = context.kitchen.forHousehold(authenticate(request, context.kitchen).householdId)
 
   if (url.pathname === '/api/pantry' && request.method === 'GET') {
     sendJson(response, 200, { items: store.list() })
@@ -389,9 +515,19 @@ async function handleRequest(
   sendJson(response, 404, { error: 'Route not found' })
 }
 
-export function createApiServer(store: PantryStore): Server {
+export function createApiServer(
+  kitchen: KitchenDatabase,
+  { isSignUpOpen = true, hasSecureCookies = false }: ApiOptions = {},
+): Server {
+  const context: ApiContext = {
+    kitchen,
+    isSignUpOpen,
+    hasSecureCookies,
+    signInAttempts: new AttemptLimiter(10),
+    signUpAttempts: new AttemptLimiter(20),
+  }
   return createServer((request, response) => {
-    void handleRequest(request, response, store).catch((error: unknown) => {
+    void handleRequest(request, response, context).catch((error: unknown) => {
       if (error instanceof RequestError) {
         sendJson(response, error.statusCode, { error: error.message })
         return

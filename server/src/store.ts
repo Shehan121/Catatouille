@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { equipmentOptions, isEquipmentName, type EquipmentName } from './catalog.js'
+import { equipmentOptions, type EquipmentName } from './catalog.js'
 import { isPantryCategory, normalizeCategoryValue, type PantryCategory } from './categories.js'
-import { runMigrations } from './migrations.js'
 import {
   pantryOutcomes,
   type BulkPantryRequest,
@@ -152,74 +151,66 @@ const itemColumns = `
   updated_at AS updatedAt
 `
 
-export class PantryStore {
-  readonly categoryMigrationReport: CategoryMigrationReport
-  readonly shoppingList: ShoppingListStore
+export function migrateLegacyCategories(database: DatabaseSync): CategoryMigrationReport {
+  const rows = database.prepare('SELECT id, category FROM pantry_items').all()
+  const pendingUpdates: Array<{ id: string; originalCategory: string; nextCategory: PantryCategory; mapped: boolean }> = []
 
-  constructor(private readonly database: DatabaseSync) {
-    runMigrations(this.database)
-    this.database
-      .prepare('INSERT OR IGNORE INTO reminder_settings (id, lead_days) VALUES (1, ?)')
-      .run(defaultReminderLeadDays)
+  for (const row of rows) {
+    const id = readText(row, 'id')
+    const originalCategory = readText(row, 'category')
+    if (isPantryCategory(originalCategory)) continue
 
-    const insertEquipment = this.database.prepare(
-      'INSERT OR IGNORE INTO kitchen_equipment (name, enabled) VALUES (?, 0)',
-    )
-    for (const name of equipmentOptions) insertEquipment.run(name)
-
-    this.shoppingList = new ShoppingListStore(this.database)
-    this.categoryMigrationReport = this.migrateLegacyCategories()
+    const normalized = normalizeCategoryValue(originalCategory)
+    pendingUpdates.push({
+      id,
+      originalCategory,
+      nextCategory: normalized.category,
+      mapped: normalized.mapped,
+    })
   }
 
-  private migrateLegacyCategories(): CategoryMigrationReport {
-    const rows = this.database.prepare('SELECT id, category FROM pantry_items').all()
-    const pendingUpdates: Array<{ id: string; originalCategory: string; nextCategory: PantryCategory; mapped: boolean }> = []
+  if (pendingUpdates.length === 0) {
+    return { updatedCount: 0, unmappedCategories: [] }
+  }
 
-    for (const row of rows) {
-      const id = readText(row, 'id')
-      const originalCategory = readText(row, 'category')
-      if (isPantryCategory(originalCategory)) continue
-
-      const normalized = normalizeCategoryValue(originalCategory)
-      pendingUpdates.push({
-        id,
-        originalCategory,
-        nextCategory: normalized.category,
-        mapped: normalized.mapped,
-      })
-    }
-
-    if (pendingUpdates.length === 0) {
-      return { updatedCount: 0, unmappedCategories: [] }
-    }
-
-    const unmappedCategories: Array<{ id: string; originalCategory: string }> = []
-    this.database.exec('BEGIN IMMEDIATE')
-    try {
-      const updateCategory = this.database.prepare('UPDATE pantry_items SET category = ? WHERE id = ?')
-      for (const update of pendingUpdates) {
-        updateCategory.run(update.nextCategory, update.id)
-        if (!update.mapped) {
-          unmappedCategories.push({ id: update.id, originalCategory: update.originalCategory })
-        }
+  const unmappedCategories: Array<{ id: string; originalCategory: string }> = []
+  database.exec('BEGIN IMMEDIATE')
+  try {
+    const updateCategory = database.prepare('UPDATE pantry_items SET category = ? WHERE id = ?')
+    for (const update of pendingUpdates) {
+      updateCategory.run(update.nextCategory, update.id)
+      if (!update.mapped) {
+        unmappedCategories.push({ id: update.id, originalCategory: update.originalCategory })
       }
-      this.database.exec('COMMIT')
-    } catch (error: unknown) {
-      this.database.exec('ROLLBACK')
-      throw error
     }
+    database.exec('COMMIT')
+  } catch (error: unknown) {
+    database.exec('ROLLBACK')
+    throw error
+  }
 
-    if (unmappedCategories.length > 0) {
-      console.warn(
-        `Migrated ${unmappedCategories.length} pantry item(s) with unmapped categories to "Other":`,
-        unmappedCategories,
-      )
-    }
-
-    return {
-      updatedCount: pendingUpdates.length,
+  if (unmappedCategories.length > 0) {
+    console.warn(
+      `Migrated ${unmappedCategories.length} pantry item(s) with unmapped categories to "Other":`,
       unmappedCategories,
-    }
+    )
+  }
+
+  return {
+    updatedCount: pendingUpdates.length,
+    unmappedCategories,
+  }
+}
+
+/** Everything one household has saved. Every query must filter by the household. */
+export class PantryStore {
+  readonly shoppingList: ShoppingListStore
+
+  constructor(
+    private readonly database: DatabaseSync,
+    private readonly householdId: string,
+  ) {
+    this.shoppingList = new ShoppingListStore(database, householdId)
   }
 
   list(): PantryItem[] {
@@ -227,17 +218,18 @@ export class PantryStore {
       .prepare(`
         SELECT ${itemColumns}
         FROM pantry_items
+        WHERE household_id = ?
         ORDER BY use_by IS NULL, use_by, name COLLATE NOCASE
       `)
-      .all()
+      .all(this.householdId)
 
     return rows.map(mapPantryRow)
   }
 
   get(id: string): PantryItem | undefined {
     const row = this.database
-      .prepare(`SELECT ${itemColumns} FROM pantry_items WHERE id = ?`)
-      .get(id)
+      .prepare(`SELECT ${itemColumns} FROM pantry_items WHERE id = ? AND household_id = ?`)
+      .get(id, this.householdId)
 
     return row ? mapPantryRow(row) : undefined
   }
@@ -248,10 +240,10 @@ export class PantryStore {
 
     this.database
       .prepare(`
-        INSERT INTO pantry_items (id, name, amount, category, use_by, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO pantry_items (id, household_id, name, amount, category, use_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `)
-      .run(id, input.name, input.amount, input.category, input.useBy ?? null, now, now)
+      .run(id, this.householdId, input.name, input.amount, input.category, input.useBy ?? null, now, now)
 
     const created = this.get(id)
     if (!created) throw new Error('Pantry item was not available after insert')
@@ -267,9 +259,9 @@ export class PantryStore {
       .prepare(`
         UPDATE pantry_items
         SET name = ?, amount = ?, category = ?, use_by = ?, updated_at = ?
-        WHERE id = ?
+        WHERE id = ? AND household_id = ?
       `)
-      .run(next.name, next.amount, next.category, next.useBy, next.updatedAt, id)
+      .run(next.name, next.amount, next.category, next.useBy, next.updatedAt, id, this.householdId)
 
     const updated = this.get(id)
     if (!updated) throw new Error('Pantry item was not available after update')
@@ -277,7 +269,9 @@ export class PantryStore {
   }
 
   delete(id: string): boolean {
-    const result = this.database.prepare('DELETE FROM pantry_items WHERE id = ?').run(id)
+    const result = this.database
+      .prepare('DELETE FROM pantry_items WHERE id = ? AND household_id = ?')
+      .run(id, this.householdId)
     return result.changes === 1
   }
 
@@ -285,10 +279,11 @@ export class PantryStore {
     const rows = this.database
       .prepare(`
         SELECT recipe_id AS recipeId, saved_at AS savedAt
-        FROM favorite_recipes
+        FROM household_favorites
+        WHERE household_id = ?
         ORDER BY saved_at DESC, recipe_id
       `)
-      .all()
+      .all(this.householdId)
 
     return rows.map((row) => {
       if (typeof row.recipeId !== 'string' || typeof row.savedAt !== 'string') {
@@ -300,12 +295,16 @@ export class PantryStore {
 
   saveFavorite(recipeId: string): FavoriteRecipe {
     this.database
-      .prepare('INSERT OR IGNORE INTO favorite_recipes (recipe_id, saved_at) VALUES (?, ?)')
-      .run(recipeId, new Date().toISOString())
+      .prepare('INSERT OR IGNORE INTO household_favorites (household_id, recipe_id, saved_at) VALUES (?, ?, ?)')
+      .run(this.householdId, recipeId, new Date().toISOString())
 
     const row = this.database
-      .prepare('SELECT recipe_id AS recipeId, saved_at AS savedAt FROM favorite_recipes WHERE recipe_id = ?')
-      .get(recipeId)
+      .prepare(`
+        SELECT recipe_id AS recipeId, saved_at AS savedAt
+        FROM household_favorites
+        WHERE household_id = ? AND recipe_id = ?
+      `)
+      .get(this.householdId, recipeId)
     if (!row || typeof row.recipeId !== 'string' || typeof row.savedAt !== 'string') {
       throw new Error('Favorite recipe was not available after insert')
     }
@@ -314,7 +313,9 @@ export class PantryStore {
   }
 
   removeFavorite(recipeId: string): boolean {
-    const result = this.database.prepare('DELETE FROM favorite_recipes WHERE recipe_id = ?').run(recipeId)
+    const result = this.database
+      .prepare('DELETE FROM household_favorites WHERE household_id = ? AND recipe_id = ?')
+      .run(this.householdId, recipeId)
     return result.changes === 1
   }
 
@@ -362,10 +363,19 @@ export class PantryStore {
 
     this.database
       .prepare(`
-        INSERT INTO pantry_history (item_id, name, amount, category, use_by, outcome, recorded_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO pantry_history (item_id, household_id, name, amount, category, use_by, outcome, recorded_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `)
-      .run(id, item.name, item.amount, item.category, item.useBy, outcome, new Date().toISOString())
+      .run(
+        id,
+        this.householdId,
+        item.name,
+        item.amount,
+        item.category,
+        item.useBy,
+        outcome,
+        new Date().toISOString(),
+      )
     this.delete(id)
 
     const entry = this.getHistoryEntry(id)
@@ -376,46 +386,47 @@ export class PantryStore {
   /** Newest first. */
   listHistory(): HistoryEntry[] {
     return this.database
-      .prepare(`SELECT ${historyColumns} FROM pantry_history ORDER BY recorded_at DESC, rowid DESC`)
-      .all()
+      .prepare(`
+        SELECT ${historyColumns}
+        FROM pantry_history
+        WHERE household_id = ?
+        ORDER BY recorded_at DESC, rowid DESC
+      `)
+      .all(this.householdId)
       .map(mapHistoryRow)
   }
 
   private getHistoryEntry(id: string): HistoryEntry | undefined {
     const row = this.database
-      .prepare(`SELECT ${historyColumns} FROM pantry_history WHERE item_id = ?`)
-      .get(id)
+      .prepare(`SELECT ${historyColumns} FROM pantry_history WHERE item_id = ? AND household_id = ?`)
+      .get(id, this.householdId)
     return row ? mapHistoryRow(row) : undefined
   }
 
   listEquipment(): KitchenEquipment[] {
-    const rows = this.database
-      .prepare('SELECT name, enabled FROM kitchen_equipment ORDER BY name')
-      .all()
-
-    return rows.map((row) => {
-      if (typeof row.name !== 'string' || !isEquipmentName(row.name)) {
-        throw new Error('Unexpected kitchen equipment name in database')
-      }
-      if (typeof row.enabled !== 'number') {
-        throw new Error('Unexpected kitchen equipment setting in database')
-      }
-      return { name: row.name, enabled: row.enabled === 1 }
-    })
+    const enabled = new Set(
+      this.database
+        .prepare('SELECT name FROM household_equipment WHERE household_id = ?')
+        .all(this.householdId)
+        .map((row) => row.name),
+    )
+    return [...equipmentOptions].sort().map((name) => ({ name, enabled: enabled.has(name) }))
   }
 
   getReminderSettings(): ReminderSettings {
-    const row = this.database.prepare('SELECT lead_days AS leadDays FROM reminder_settings WHERE id = 1').get()
-    if (typeof row?.leadDays !== 'number') {
-      throw new Error('Unexpected reminder settings in database')
-    }
-    return { leadDays: row.leadDays }
+    const row = this.database
+      .prepare('SELECT lead_days AS leadDays FROM household_reminders WHERE household_id = ?')
+      .get(this.householdId)
+    return { leadDays: row ? Number(row.leadDays) : defaultReminderLeadDays }
   }
 
   setReminderSettings(settings: ReminderSettings): ReminderSettings {
     this.database
-      .prepare('UPDATE reminder_settings SET lead_days = ? WHERE id = 1')
-      .run(settings.leadDays)
+      .prepare(`
+        INSERT INTO household_reminders (household_id, lead_days) VALUES (?, ?)
+        ON CONFLICT (household_id) DO UPDATE SET lead_days = excluded.lead_days
+      `)
+      .run(this.householdId, settings.leadDays)
     return this.getReminderSettings()
   }
 
@@ -461,9 +472,9 @@ export class PantryStore {
   }
 
   private writeEquipment(enabledNames: EquipmentName[]): void {
-    this.database.prepare('UPDATE kitchen_equipment SET enabled = 0').run()
-    const enable = this.database.prepare('UPDATE kitchen_equipment SET enabled = 1 WHERE name = ?')
-    for (const name of enabledNames) enable.run(name)
+    this.database.prepare('DELETE FROM household_equipment WHERE household_id = ?').run(this.householdId)
+    const enable = this.database.prepare('INSERT INTO household_equipment (household_id, name) VALUES (?, ?)')
+    for (const name of enabledNames) enable.run(this.householdId, name)
   }
 
   private transaction<T>(work: () => T): T {

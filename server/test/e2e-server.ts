@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createApiServer } from '../src/api.js'
-import { PantryStore } from '../src/store.js'
+import { KitchenDatabase } from '../src/kitchenDatabase.js'
 
 const host = process.env.API_HOST ?? '127.0.0.1'
 const port = Number(process.env.API_PORT ?? 3301)
@@ -9,7 +9,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 
 const database = new DatabaseSync(':memory:')
-const server = createApiServer(new PantryStore(database))
+const server = createApiServer(new KitchenDatabase(database))
 
 server.on('error', (error: Error) => {
   console.error('Unable to start e2e API', error)
