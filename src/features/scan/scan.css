@@ -1,0 +1,81 @@
+.label-scanner {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px;
+  color: var(--secondary);
+  background: var(--page);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.label-scanner p {
+  margin: 0;
+}
+
+.scan-buttons,
+.scan-choices,
+.scan-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.scan-choices:empty {
+  display: none;
+}
+
+.scan-buttons .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scan-preview {
+  max-width: 100%;
+  max-height: 160px;
+  justify-self: start;
+  border-radius: 6px;
+}
+
+.scan-progress progress {
+  min-width: 100px;
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.scan-found {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.scan-found strong {
+  color: var(--ink);
+}
+
+.scan-found small {
+  display: block;
+  margin-top: 2px;
+}
+
+.scan-confidence {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.scan-confidence.is-clear {
+  color: var(--accent-dark);
+  background: #dfe6db;
+}
+
+.scan-confidence.is-check {
+  color: #6f4327;
+  background: #f3e2d4;
+}

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { categoryCatalog, type PantryCategory } from '../../lib/categories'
 import type { PantryItem, PantryItemDraft } from '../../types'
+import { LabelScanner } from '../scan/LabelScanner'
+import type { ScanResult } from '../scan/parseLabel'
 
 type PantryItemFormProps = {
   item: PantryItem | null
@@ -30,6 +32,7 @@ export function PantryItemForm({
   const [amount, setAmount] = useState(item?.amount ?? '')
   const [category, setCategory] = useState<PantryCategory>(item?.category ?? categoryCatalog[0].name)
   const [useBy, setUseBy] = useState(item?.useBy ?? '')
+  const [lastScan, setLastScan] = useState({ name: '', useBy: '' })
   const dialogRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
 
@@ -80,6 +83,14 @@ export function PantryItemForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /** Fills in what was found, but never replaces something that was typed. */
+  function applyScan(result: ScanResult) {
+    const scanned = { name: result.name?.value ?? '', useBy: result.dates[0]?.value ?? '' }
+    setName((current) => (current.trim() === '' || current === lastScan.name ? scanned.name : current))
+    setUseBy((current) => (current === '' || current === lastScan.useBy ? scanned.useBy : current))
+    setLastScan(scanned)
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     onSubmit({ name: name.trim(), amount: amount.trim(), category, useBy: useBy || null })
@@ -106,6 +117,16 @@ export function PantryItemForm({
           </div>
           <button className="dialog-close" type="button" onClick={onClose} aria-label="Close form">×</button>
         </div>
+
+        {!item && (
+          <LabelScanner
+            name={name}
+            useBy={useBy}
+            onScanned={applyScan}
+            onUseName={setName}
+            onUseDate={setUseBy}
+          />
+        )}
 
         <form className="item-form" onSubmit={submit}>
           <label>

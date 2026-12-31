@@ -23,6 +23,8 @@ local API and database file.
 
 ### In review
 
+- Label scanning: a photo or picture of a label fills in the item name and use-by
+  date for review. The text is read on the device, not by a service (#7).
 - Pantry layout for phones and tablets: stacked rows, larger touch targets, clearer
   focus outlines, and no sideways scrolling (#34).
 - Recipe details with ingredients, equipment, timing and steps, for ideas and saved

@@ -8,7 +8,7 @@ Catatouille is a kitchen assistant designed to help people waste less food. It t
 
 ## Project status
 
-The local MVP has a persistent pantry, kitchen-equipment preferences, expiry reminders with a configurable lead time and optional browser notifications, rule-based recipe suggestions, and a shopping list built from them. OCR, AI-generated recipes, user accounts, and push notifications are not connected.
+The local MVP has a persistent pantry, kitchen-equipment preferences, expiry reminders with a configurable lead time and optional browser notifications, rule-based recipe suggestions, and a shopping list built from them. Names and use-by dates can be read from a photo of a label. AI-generated recipes, user accounts, and push notifications are not connected.
 
 ## Tech stack
 
@@ -66,6 +66,12 @@ The API supports `GET /api/health`, pantry item `GET`, `POST`, `PATCH`, and `DEL
 
 A new kitchen, with no pantry items and no food history, offers a two-step setup above the dashboard. Nothing is saved until the last step, and then equipment and starter items are saved together. Whether it was finished or dismissed is remembered per browser under the `catatouille.setup` key in local storage. An empty pantry can start it again. The starter items are in `src/features/setup/starterItems.ts`.
 
+## Scanning labels
+
+"Add an item" can fill in the name and use-by date from a photo or picture of a label. It shows how sure it is, and nothing is saved until you press "Add to pantry". Typing always works, also without a camera.
+
+The text is read in the browser with [Tesseract.js](https://github.com/naptha/tesseract.js), so pictures never leave the device and there is no service to pay for. The reader is about 7 MB, is served by this app and is only loaded for the first scan. It uses the English model, and `src/features/scan/parseLabel.ts` finds dates written in English or German. Dot-printed, curved or shiny dates are often misread, so check the date. Numeric dates such as 04/03/2027 are read day first, except in browsers set to US English, and the other reading is offered too.
+
 ## Recipe details and cooking mode
 
 "View recipe" on an idea, or the name of a saved recipe, opens its ingredients, equipment, timing and steps. The number of servings, from 1 to 24, changes every amount, including what "Add missing to shopping list" adds. "Start cooking" shows the steps one below the other to check off. Servings and checkmarks are kept in the browser session, so a reload does not lose them. An open recipe has its own address, so the back button closes it.
@@ -95,6 +101,7 @@ src/
     history/      Food history list
     pantry/       Pantry item form, removal and bulk changes
     recipes/      Recipe details, cooking mode, print sheet and sharing
+    scan/         Label reading on the device
     setup/        Guided setup for a new kitchen
     shopping/     Shopping list
     reminders/    Reminder lead time and notification settings
@@ -114,7 +121,6 @@ The `main` branch is protected: changes must be submitted through a pull request
 
 ## Product direction
 
-- Read product names and expiry dates from grocery photos
 - Keep a pantry with expiry reminders
 - Suggest recipes that use soon-to-expire ingredients
 - Match suggestions to the equipment available at home

@@ -161,12 +161,6 @@
   .recipe-row {
     align-items: start;
   }
-
-  .item-dialog {
-    max-height: calc(100dvh - 24px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
 }
 
 @media (max-width: 760px) {
