@@ -222,6 +222,15 @@ export class PantryStore {
     }
   }
 
+  isHealthy(): boolean {
+    try {
+      this.database.prepare('SELECT 1 AS ok').get()
+      return true
+    } catch {
+      return false
+    }
+  }
+
   list(): PantryItem[] {
     const rows = this.database
       .prepare(`

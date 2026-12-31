@@ -1,0 +1,29 @@
+[Unit]
+Description=Catatouille pantry API
+Documentation=https://github.com/Shehan121/Catatouille/blob/main/docs/deployment.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=catatouille
+Group=catatouille
+WorkingDirectory=/opt/catatouille
+
+Environment=NODE_ENV=production
+Environment=API_HOST=127.0.0.1
+Environment=API_PORT=3001
+Environment=DATABASE_PATH=/var/lib/catatouille/catatouille.sqlite
+
+ExecStart=/usr/bin/node server/dist/index.js
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/catatouille
+
+[Install]
+WantedBy=multi-user.target
