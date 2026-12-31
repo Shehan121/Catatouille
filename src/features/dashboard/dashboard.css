@@ -543,7 +543,7 @@
   }
 
   .content-grid {
-    grid-template-columns: minmax(0, 1.35fr) minmax(210px, 0.8fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
 
@@ -594,20 +594,6 @@
     font-size: 11px;
   }
 
-  .content-grid {
-    grid-template-columns: 1fr;
-    gap: 24px;
-  }
-
-  .pantry-controls {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .pantry-search,
-  .clear-filters {
-    grid-column: 1 / -1;
-  }
-
   .equipment-panel {
     padding-top: 0;
   }
@@ -633,30 +619,6 @@
 @media (max-width: 420px) {
   .pantry-panel {
     padding: 16px 14px 8px;
-  }
-
-  .pantry-table-head,
-  .pantry-row {
-    grid-template-columns: 18px minmax(0, 1fr) 54px 70px 52px;
-    column-gap: 8px;
-  }
-
-  .ingredient-name {
-    gap: 7px;
-  }
-
-  .ingredient-amount,
-  .ingredient-date {
-    font-size: 11px;
-  }
-
-  .item-actions {
-    gap: 0;
-  }
-
-  .item-actions button {
-    width: 24px;
-    height: 28px;
   }
 
   .recipe-row {

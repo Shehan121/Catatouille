@@ -219,7 +219,8 @@
 .item-form input:focus,
 .item-form select:focus {
   border-color: var(--accent);
-  outline: 2px solid #526a4d33;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .form-row {

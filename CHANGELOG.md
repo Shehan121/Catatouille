@@ -23,6 +23,8 @@ local API and database file.
 
 ### In review
 
+- Pantry layout for phones and tablets: stacked rows, larger touch targets, clearer
+  focus outlines, and no sideways scrolling (#34).
 - Recipe details with ingredients, equipment, timing and steps, for ideas and saved
   recipes, adjustable servings, and a cooking mode with steps to check off (#29).
 - Guided setup for a new kitchen: choose equipment and starter items in two steps

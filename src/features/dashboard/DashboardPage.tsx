@@ -342,22 +342,25 @@ export function DashboardPage({
             >
               <div className="pantry-table-head" role="row">
                 <span className="select-cell" role="columnheader">
-                  <input
-                    type="checkbox"
-                    aria-label={hasActiveFilters ? 'Select all shown items' : 'Select all items'}
-                    checked={selectedItems.length === filteredPantryItems.length}
-                    ref={(input) => {
-                      if (input) {
-                        input.indeterminate = selectedItems.length > 0
-                          && selectedItems.length < filteredPantryItems.length
-                      }
-                    }}
-                    onChange={() => onSelectionChange(new Set(
-                      selectedItems.length === filteredPantryItems.length
-                        ? []
-                        : filteredPantryItems.map((item) => item.id),
-                    ))}
-                  />
+                  <label>
+                    <input
+                      type="checkbox"
+                      aria-label={hasActiveFilters ? 'Select all shown items' : 'Select all items'}
+                      checked={selectedItems.length === filteredPantryItems.length}
+                      ref={(input) => {
+                        if (input) {
+                          input.indeterminate = selectedItems.length > 0
+                            && selectedItems.length < filteredPantryItems.length
+                        }
+                      }}
+                      onChange={() => onSelectionChange(new Set(
+                        selectedItems.length === filteredPantryItems.length
+                          ? []
+                          : filteredPantryItems.map((item) => item.id),
+                      ))}
+                    />
+                    <span className="select-all-text" aria-hidden="true">Select all</span>
+                  </label>
                 </span>
                 <span role="columnheader">Ingredient</span>
                 <span role="columnheader">Amount</span>
@@ -371,12 +374,14 @@ export function DashboardPage({
                 return (
                   <div className="pantry-row" role="row" key={item.id}>
                     <span className="select-cell" role="cell">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${item.name}`}
-                        checked={selectedIds.has(item.id)}
-                        onChange={() => toggleSelected(item.id)}
-                      />
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${item.name}`}
+                          checked={selectedIds.has(item.id)}
+                          onChange={() => toggleSelected(item.id)}
+                        />
+                      </label>
                     </span>
                     <span className="ingredient-name" role="cell">
                       <CategoryIcon

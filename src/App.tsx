@@ -30,6 +30,7 @@ import type {
   ShoppingItem,
 } from './types'
 import './App.css'
+import './touch.css'
 
 const navigation = [
   { label: 'Overview', href: '#overview', icon: LayoutDashboard },

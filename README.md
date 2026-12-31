@@ -70,6 +70,10 @@ A new kitchen, with no pantry items and no food history, offers a two-step setup
 
 "View recipe" on an idea, or the name of a saved recipe, opens its ingredients, equipment, timing and steps. The number of servings, from 1 to 24, changes every amount, including what "Add missing to shopping list" adds. "Start cooking" shows the steps one below the other to check off. Servings and checkmarks are kept in the browser session, so a reload does not lose them. An open recipe has its own address, so the back button closes it.
 
+## Phones and tablets
+
+The layout is checked by `e2e/mobile.spec.ts` at 320x568, 390x844, 844x390 and 768x1024 with touch: no sideways scrolling, and controls of at least 44 by 44 pixels. The touch and narrow layouts are in `src/touch.css`. The pantry list follows the width of its own panel, not of the window.
+
 ## Printing and sharing recipes
 
 Each recipe idea has Print and Share buttons. Share opens the device's share sheet. Where there is none it copies the text, and where copying is blocked, such as on plain `http`, it shows the text to copy by hand. The text lists the recipe's ingredients as "Already have", "Still need" and "Optional". It uses the recipe's own ingredient names, never your pantry entries, their amounts or dates, and it has no link to your server.
